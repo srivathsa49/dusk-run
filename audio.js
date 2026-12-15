@@ -171,6 +171,13 @@ class DuskAudio {
       this.voice(this.master, start+.45, 448, 297, .54, .082, "sine", .09);
       return;
     }
+    if (kind === "dawn") {
+      const start = this.context.currentTime;
+      for (const [index, note] of [1340, 1750, 1490, 1580].entries()) {
+        this.voice(this.master, start + .6 + index * .26, note, note * .77, .20, .047, "sine", .028);
+      }
+      return;
+    }
     const effects = {
       start: [240, 350, .22, .055, "sine"],
       jump: [155, 310, .14, .035, "sine"],

@@ -58,6 +58,20 @@ button:disabled { cursor: default; }
 #scene { display: block; width: 100%; height: 100%; position: absolute; inset: 0; touch-action: none; }
 .cover-art { display: none; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, #121921f5, #14191fc4 28%, #14191f12 64%), linear-gradient(0deg, #121921a3, transparent 45%), url("mountain-dusk.png") 54% 47% / cover no-repeat; }
 .stage[data-mode="ready"] .cover-art { display: block; }
+.camp-art { display: none; position: absolute; z-index: 0; inset: 0; overflow: hidden; pointer-events: none; }
+.stage[data-mode="camp"] .camp-art, .stage[data-mode="dawn"] .camp-art { display: block; }
+.camp-image, .camp-morning, .camp-glow { position: absolute; inset: 0; }
+.camp-image { background: url("assets/mountain-camp.png") 62% 55% / cover no-repeat; }
+.camp-morning { opacity: 0; background: url("assets/mountain-camp-dawn.png") 62% 55% / cover no-repeat; }
+.stage[data-mode="camp"] .camp-image { filter: brightness(.87) saturate(.88); }
+.stage[data-mode="camp"] .camp-glow { background: linear-gradient(90deg, #0f1723f2 0%, #121923a1 35%, #17202b12 72%); }
+.stage[data-mode="camp"] .camp-glow::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at 76% 78%, #ff9e5b22, transparent 26%); animation: campfire 1.9s ease-in-out infinite alternate; }
+.stage[data-mode="camp"] .camp-distance { display: none; }
+.stage[data-mode="dawn"] .camp-art { opacity: var(--camp-fade, 1); }
+.stage[data-mode="dawn"] .camp-morning { opacity: var(--dawn-light, 0); }
+.stage[data-mode="dawn"] .camp-glow { opacity: var(--dawn-light, 0); background: radial-gradient(ellipse at 26% 30%, #ffba746e, #ee9d6c22 38%, transparent 70%); mix-blend-mode: screen; }
+.stage[data-mode="dawn"] .camp-sun { position: absolute; left: 26%; top: var(--sun-height, 34%); width: clamp(30px, 5vw, 60px); aspect-ratio: 1; transform: translate(-50%, -50%); opacity: var(--dawn-light, 0); border-radius: 50%; background: radial-gradient(circle at 45% 43%, #fffdf0 35%, #ffdda0 75%, #ffa969 100%); box-shadow: 0 0 65px 17px #ffad60a0; }
+@keyframes campfire { from { opacity: .37; } to { opacity: .92; } }
 .stage-label { position: absolute; z-index: 1; right: 24px; top: 23px; display: flex; align-items: center; gap: 8px; color: #ffe9d1; font-size: 10px; padding: 8px 10px; border: 1px solid #f8c79d40; border-radius: 5px; background: #192428b0; pointer-events: none; }
 .stage-label i { width: 5px; height: 5px; }
 .turn-prompt { position: absolute; top: 16px; left: 50%; z-index: 1; transform: translateX(-50%); display: grid; align-items: center; grid-template-columns: auto 1fr; column-gap: 9px; padding: 6px 13px 9px; min-width: 155px; color: #ffedc3; border: 1px solid #f8c79d65; border-radius: 8px; background: #292031ed; font-size: 11px; white-space: nowrap; pointer-events: none; }
@@ -68,6 +82,7 @@ button:disabled { cursor: default; }
 .camp-distance { position: absolute; right: 24px; bottom: 18px; z-index: 1; display: grid; gap: 4px; min-width: 96px; padding: 8px 11px; border: 1px solid #c5bea958; border-radius: 7px; color: #fde5bb; background: #172127e8; font: 700 10px Consolas, monospace; letter-spacing: .09em; pointer-events: none; }
 .camp-distance strong { font-size: 13px; letter-spacing: .02em; }
 .camp-choice { min-height: 40px; padding: 6px 12px; border: 1px solid #777878; border-radius: 7px; background: #263037; font-size: 12px; font-weight: 700; }
+#leaderboard-notice { display: block; margin-top: 12px; color: #f5ddbe; font-size: 11px; }
 .bend-preview { position: absolute; z-index: 1; left: 24px; top: 20px; display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid #f8c79d80; border-radius: 8px; background: #192429f2; color: #ffdfaa; pointer-events: none; }
 .bend-preview > span { line-height: 1; font-size: 34px; }
 .bend-preview strong, .bend-preview small { display: block; font-size: 11px; line-height: 1.4; }
@@ -112,6 +127,8 @@ kbd { display: grid; place-items: center; min-width: 24px; height: 24px; padding
 #leaderboard-list li { padding: 8px 0; border-bottom: 1px solid #425055; }
 #leaderboard-list li span { overflow-wrap: anywhere; margin-right: 10px; }
 #leaderboard-list li strong { color: #ffcc87; font-size: 13px; white-space: nowrap; }
+.leaderboard-pages { display: flex; align-items: center; justify-content: space-between; gap: 7px; }
+.leaderboard-pages span { font-size: 12px; }
 
 @media (min-width: 851px) and (max-height: 760px) {
   .masthead { height: 79px; }
@@ -127,6 +144,8 @@ kbd { display: grid; place-items: center; min-width: 24px; height: 24px; padding
   .masthead { height: 76px; }
 }
 @media (max-width: 550px) {
+  .camp-image, .camp-morning { background-position: 80% 55%; }
+  .stage[data-mode="dawn"] .camp-image, .stage[data-mode="dawn"] .camp-morning { background-position: calc(80% - var(--dawn-light, 0) * 50%) 55%; }
   .camp-distance { right: 8px; bottom: 8px; min-width: 0; padding: 5px 7px; font-size: 8px; }
   .camp-distance strong { font-size: 10px; }
   .site { width: calc(100% - 24px); }
@@ -172,5 +191,6 @@ kbd { display: grid; place-items: center; min-width: 24px; height: 24px; padding
 }
 @media (max-width: 345px) { .stat:last-child { display: none; } }
 @media (prefers-reduced-motion: reduce) {
+  .stage[data-mode="camp"] .camp-glow::after { animation: none; }
   *, *::before, *::after { scroll-behavior: auto !important; }
 }

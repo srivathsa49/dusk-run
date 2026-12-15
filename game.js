@@ -84,7 +84,7 @@ function resetRun() {
     armed: false, cue: "", flash: 0, turnBuffer: 0,
     lane: 0, lateral: 0, lateralVelocity: 0, slope: null, kind: "", footstep: 0,
     gait: 0, crouch: 0, impact: 0, jumpAge: 0, encounterMotion: "", reversing: false, bendCue: "",
-    nextCamp: CAMP_INTERVAL, dayStart: 0
+    nextCamp: CAMP_INTERVAL, dayStart: 0, campSite: null, dawnElapsed: 0
   });
   scene.reset();
   slideInputs.clear();
@@ -102,8 +102,10 @@ function reachCamp() {
   state.nextCamp = (Math.floor(state.distance / CAMP_INTERVAL) + 1) * CAMP_INTERVAL;
   state.slope = null;
   state.speed = 0;
+  const { segment, along } = currentTrail();
+  state.campSite = { segment: segment.index, along };
   slideInputs.clear();
-  const checkpoint = JSON.stringify({ version: 1, name: runnerName, run: state });
+  const checkpoint = JSON.stringify({ version: 1, name: runnerName, nickname: nameInput.value.trim(), run: state });
   savedCamp = loadCheckpoint(checkpoint);
   save(CHECKPOINT_KEY, checkpoint);
   refreshCampDistance();
@@ -115,7 +117,7 @@ function returnToCamp() {
   // Keep the saved route independent of later coin pickups and encounters.
   Object.assign(state, JSON.parse(JSON.stringify(savedCamp.run)));
   runnerName = savedCamp.name;
-  nameInput.value = runnerName;
+  nameInput.value = savedCamp.nickname ?? runnerName;
   best = bestFor(runnerName);
   displayName();
   setScore("distance", state.distance);
@@ -128,7 +130,7 @@ function returnToCamp() {
 function setMode(mode, reason = "") {
   state.mode = mode;
   stage.dataset.mode = mode;
-  overlay.hidden = mode === "running";
+  overlay.hidden = mode === "running" || mode === "dawn";
   pauseButton.disabled = mode !== "running" && mode !== "paused";
   const paused = mode === "paused";
   const atCamp = mode === "camp";
@@ -147,6 +149,9 @@ function setMode(mode, reason = "") {
     announcement.textContent = "Running";
     return;
   }
+  if (mode === "dawn") {
+    announcement.textContent = "Sunrise at camp.";
+  }
   prompt.hidden = true;
   element("bend-preview").hidden = true;
   if (paused || atCamp || mode === "over") {
@@ -163,19 +168,26 @@ function setMode(mode, reason = "") {
 }
 
 function play() {
-  if (state.mode === "running") return;
+  if (state.mode === "running" || state.mode === "dawn") return;
   audio.unlock();
   if (state.mode === "paused" || state.mode === "camp") {
-    if (state.mode === "camp") state.dayStart = state.progress;
-    setMode("running");
+    if (state.mode === "camp") {
+      state.dawnElapsed = 0;
+      stage.style.setProperty("--camp-fade", "1");
+      stage.style.setProperty("--dawn-light", "0");
+      stage.style.setProperty("--sun-height", "34%");
+      setMode("dawn");
+      audio.effect("dawn");
+    } else setMode("running");
     return;
   }
   savedCamp = null;
   save(CHECKPOINT_KEY, "");
-  runnerName = nameInput.value.trim();
-  nameInput.value = runnerName;
+  const nickname = cleanTrailName(nameInput.value);
+  runnerName = nickname || randomTrailName();
+  nameInput.value = nickname;
   best = bestFor(runnerName);
-  save("dusk-run-player", runnerName);
+  save("dusk-run-player", nickname);
   displayName();
   resetRun();
   setMode("running");
@@ -473,6 +485,18 @@ function frame(now) {
     }
     audio.tick(state.speed, state.kind);
     scene.draw(state, cameraStep);
+  } else if (lastFrame && state.mode === "dawn" && !document.querySelector("dialog[open]")) {
+    state.dawnElapsed += Math.min((now - lastFrame) / 1000, .10);
+    const rise = easeBetween(.18, 3.15, state.dawnElapsed);
+    stage.style.setProperty("--sun-height", `${34 - rise * 16}%`);
+    stage.style.setProperty("--dawn-light", String(rise));
+    if (state.dawnElapsed >= 2.9 && state.dayStart !== state.progress) {
+      state.dayStart = state.progress;
+      scene.reset();
+      scene.draw(state);
+    }
+    stage.style.setProperty("--camp-fade", String(1 - easeBetween(3.2, 4.6, state.dawnElapsed)));
+    if (state.dawnElapsed >= 4.6) setMode("running");
   }
   lastFrame = now;
   requestAnimationFrame(frame);

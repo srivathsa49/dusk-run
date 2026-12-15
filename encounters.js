@@ -1,17 +1,20 @@
 "use strict";
 
-const ENCOUNTER_NOTICE = 190;
+const ENCOUNTER_NOTICE = 105;
+const CLIMB_NOTICE = 190;
+const HAZARD_SPEED = 285;
+const MIN_REACTION = 2.1;
 const CLIMB_STEPS = 4;
 const CLIMB_STRIDE = 82;
 
 function createEncounter(index) {
   if (index < 3) return null;
   const type = ["rockfall", "goat", "climb", null][(index - 3) % 4];
-  return type ? { type, at: 720, phase: "ahead", time: 0, age: 0, limit: 0, steps: 0, warned: false } : null;
+  return type ? { type, at: type === "climb" ? 720 : 910, phase: "ahead", time: 0, age: 0, limit: 0, steps: 0, warned: false } : null;
 }
 
 function encounterCue(event, along) {
-  if (!event || event.phase === "done" || (event.phase === "ahead" && along < ENCOUNTER_NOTICE)) return null;
+  if (!event || event.phase === "done" || (event.phase === "ahead" && !event.warned)) return null;
   if (event.phase === "resume") return { icon: "▶", label: "TRAIL CLEAR · E TO RUN", active: true };
   if (event.type === "rockfall") {
     return { icon: "⚠", label: event.phase === "ahead" || event.phase === "braking" ? "ROCKSLIDE · E TO BRAKE" : "WAIT FOR THE ROCKS", active: true };
@@ -28,7 +31,7 @@ function actOnEncounter(event, along) {
   if (!event) return;
   if (event.phase === "resume") {
     event.phase = "done";
-  } else if (event.phase === "ahead" && event.type !== "climb" && along >= ENCOUNTER_NOTICE) {
+  } else if (event.phase === "ahead" && event.type !== "climb" && event.warned && along >= ENCOUNTER_NOTICE) {
     event.phase = "braking";
   } else if (event.phase === "waiting" && event.type === "goat") {
     event.phase = "retreat";
@@ -41,24 +44,27 @@ function actOnEncounter(event, along) {
 }
 
 function updateEncounter(event, along, speed, dt, effect) {
-  if (!event || event.phase === "done" || (event.phase === "ahead" && along < ENCOUNTER_NOTICE)) return null;
+  if (!event || event.phase === "done") return null;
   const dangerous = event.type !== "climb";
   const line = event.at - (dangerous ? 76 : 0);
+  if (event.phase === "ahead" && along < (dangerous ? ENCOUNTER_NOTICE : CLIMB_NOTICE)) {
+    return dangerous ? { speed: HAZARD_SPEED, limit: line - 1 } : null;
+  }
   event.age += dt;
   if (!event.warned) {
     event.warned = true;
     if (dangerous) effect(event.type);
   }
-  if (dangerous && (event.phase === "ahead" || event.phase === "braking") && along >= line) {
+  if (dangerous && (event.phase === "ahead" || event.phase === "braking") && along >= line && event.age >= MIN_REACTION) {
     return { crash: event.type === "rockfall" ? "Caught in the rockslide." : "The goat charged." };
   }
   if (event.phase === "ahead") {
-    if (dangerous) return null;
+    if (dangerous) return { speed: HAZARD_SPEED, limit: event.age < MIN_REACTION ? line - 1 : Infinity };
     if (along < line - .01) return { speed: 155 + (line - along) * 1.4, limit: line };
     event.phase = "waiting";
   }
   if (event.phase === "braking") {
-    if (speed > 16) return { speed: 0, limit: Infinity, braking: true };
+    if (speed > 16) return { speed: 0, limit: event.age < MIN_REACTION ? line - 1 : Infinity, braking: true };
     event.phase = "waiting";
     event.time = 0;
   }

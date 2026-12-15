@@ -12,9 +12,9 @@ An endless mountain runner with a chase camera that gradually moves into first p
 | E or **Trail action** | Brake for danger, retreat from a goat, climb a step, or resume when the trail clears |
 | Esc | Pause or resume |
 
-Select **Share game** to copy the public link or save its QR code. **Leaderboard** records the best result per name on the current browser, ranked by distance and then coins.
+Select **Share game** to copy the public link or save its QR code. **Leaderboard** keeps every finished run, ranked by distance and then coins. Leave the nickname field blank to get a funny trail name for that run. Use the page buttons to see older and lower-ranked results.
 
-Each hazard explains itself the first time you encounter it on this browser. Later encounters use signs and sound. After each 10 km milestone, the next safe clearing becomes an overnight checkpoint. The HUD shows the distance to the next camp. You can close the game at camp and reopen it later on the same browser, or select **Start next morning** to continue immediately with brighter light.
+Each hazard explains itself the first time you encounter it on this browser. Later encounters use signs and sound, with room to brake before the goat or falling rocks. After each 10 km milestone, the next safe clearing becomes an overnight checkpoint. The HUD shows the distance to the next camp. At the tent and campfire, you can close the game and reopen it later on the same browser or select **Start next morning** to watch the sunrise and continue from the same clearing with your coins.
 
 ## Run locally
 
@@ -47,7 +47,7 @@ GitHub Pages hosts the static game. To let players compare scores across devices
 3. Run `npx wrangler d1 execute dusk-run-scores --remote --file schema.sql`, then `npx wrangler deploy`.
 4. Set `leaderboardApi` in `config.js` to your Worker’s HTTPS URL followed by `/scores`, then push to `main`.
 
-Shared scores are posted only when a player presses **Post my last run**. The public list shows the chosen display name, distance, and coin count. Scores are client-reported, and display names are public aliases.
+With a live Worker URL configured, completed runs sync automatically and the public board shows each run’s nickname, distance, and coins. The browser saves runs locally during outages and retries when the player reopens the leaderboard or finishes another run. Scores are client-reported and display names are public aliases. The migration keeps previously saved best scores. Older discarded runs cannot be recovered.
 
 [Cloudflare D1 setup](https://developers.cloudflare.com/d1/get-started/)
 

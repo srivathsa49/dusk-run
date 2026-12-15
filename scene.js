@@ -69,7 +69,7 @@ class DuskScene {
     const along = state.progress - segment.start;
     const runner = trailPose(state, state.progress, state.lateral);
     const wide = this.width >= 660;
-    const staged = state.mode !== "running";
+    const staged = state.mode !== "running" && state.mode !== "dawn";
     const viewCenter = staged ? (wide ? .66 : .69) : .5;
     const view = this.cameraRig.follow(state, dt, this.softMotion);
     const { yaw, pitch, roll } = view;
@@ -91,6 +91,7 @@ class DuskScene {
       this.road(visible, state.progress);
       this.landmarks(visible, state.progress);
       if (visible.encounter) this.encounter(visible, visible.encounter);
+      if (visible.index === state.campSite?.segment) this.drawCamp(this.frameAt(visible, state.campSite.along, 103), state);
       for (const obstacle of visible.obstacles) {
         if (this.isNearby(visible, obstacle.at, state.progress)) {
           this.obstacle(this.frameAt(visible, obstacle.at, obstacle.lane * LANE_GAP), obstacle.type);
@@ -631,6 +632,24 @@ class DuskScene {
         const grip = this.frameAt(segment, event.at + step * CLIMB_STRIDE + 29);
         this.box(grip, 0, -3, 0, 103 - step * 10, 13, 25, STONE, "rock");
       }
+    }
+  }
+
+  drawCamp(frame, state) {
+    const shell = "#5b654b";
+    const shade = "#3a4136";
+    this.face(frame, [[-35,0,-42], [36,0,-42], [0,47,-42]], shell);
+    this.face(frame, [[-35,0,-42], [0,47,-42], [0,47,40], [-35,0,40]], "#72795a");
+    this.face(frame, [[36,0,-42], [0,47,-42], [0,47,40], [36,0,40]], shade);
+    this.face(frame, [[-17,0,-42.7], [17,0,-42.7], [0,32,-42.7]], "#242d2b", this.models, -2);
+    for (let index = 0; index < 7; index += 1) {
+      const angle = index * TAU / 7;
+      this.box(frame, -29 + Math.cos(angle) * 14, 0, -71 + Math.sin(angle) * 14, 8, 5, 8, STONE, "rock");
+    }
+    this.box(frame, -29, 2, -71, 20, 4, 8, WOOD, "wood");
+    if (state.mode === "camp") {
+      const flicker = Math.sin(state.elapsed * 13) * 3;
+      this.face(frame, [[-41,4,-73], [-18,4,-73], [-26,19+flicker,-73], [-32,11,-73], [-35,23-flicker,-73]], "#ff9f4f");
     }
   }
 

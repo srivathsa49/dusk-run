@@ -2,6 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const { DatabaseSync } = require("node:sqlite");
 const vm = require("node:vm");
 const qrCode = require("../vendor/qrcode.js");
 
@@ -34,7 +35,9 @@ test("late events stop, retreat, and climb without crossing their control limits
     const rock = createEncounter(3);
     const sounds = [];
     const lethal = createEncounter(3);
-    const crash = updateEncounter(lethal, 650, 430, .1, () => {}).crash;
+    const warning = updateEncounter(lethal, 150, 430, .1, () => {});
+    const grace = updateEncounter(lethal, 834, 430, 1, () => {}).crash;
+    const crash = updateEncounter(lethal, 834, 430, 1.1, () => {}).crash;
     updateEncounter(rock, 260, 430, .1, kind => sounds.push(kind));
     actOnEncounter(rock, 310);
     const brake = updateEncounter(rock, 310, 430, .1, () => {});
@@ -60,10 +63,12 @@ test("late events stop, retreat, and climb without crossing their control limits
       updateEncounter(climb, location, 0, .1, () => {});
     }
     const trail = { sections: makeSections(5, 3200, 0, climb) };
-    return { crash, brake, wait, rockReady, retreat, goatReady, location, climbReady: climb.phase,
+    return { warning, grace, crash, brake, wait, rockReady, retreat, goatReady, location, climbReady: climb.phase,
       elevationGain: trailHeight(trail, location) - trailHeight(trail, climb.at), sounds: sounds.join(",") };
   })()`);
   assert.equal(summary.wait.speed, 0);
+  assert.equal(summary.warning.speed, 285);
+  assert.equal(summary.grace, undefined);
   assert.equal(summary.brake.braking, true);
   assert.match(summary.crash, /rockslide/);
   assert.equal(summary.rockReady, "resume");
@@ -88,12 +93,14 @@ test("ten-kilometer camp labels, overnight lighting, and stored routes", () => {
   } })).run.nextCamp`), 20000);
 });
 
-test("leaderboard keeps the strongest result per name and QR encodes the public URL", () => {
+test("leaderboard preserves repeated names and assigns anonymous aliases", () => {
   const storage = new Map();
   context.localStorage = { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) };
-  evaluate('recordRun("Hiker", 100, 10); recordRun("hiker", 90, 35); recordRun("Hiker", 100, 15); recordRun("Scout", 150, 5);');
-  const ranked = JSON.parse(evaluate("JSON.stringify(localScores())"));
-  assert.deepEqual(ranked.map(row => [row.name, row.distance, row.coins]), [["Scout", 150, 5], ["Hiker", 100, 15]]);
+  evaluate('recordRun("Hiker", 100, 10); recordRun("hiker", 90, 35); recordRun("Hiker", 100, 15); recordRun("Scout", 150, 5); recordRun("", 5, 0);');
+  const ranked = JSON.parse(evaluate("JSON.stringify(rankScores(localScores()))"));
+  assert.deepEqual(ranked.slice(0,4).map(row => [row.name, row.distance, row.coins]), [["Scout", 150, 5], ["Hiker", 100, 15], ["Hiker", 100, 10], ["hiker", 90, 35]]);
+  assert.match(ranked[4].name, /^[A-Za-z]+ [A-Za-z]+ \d{2}$/);
+  assert.equal(new Set(ranked.map(row => row.id)).size, 5);
   const code = qrCode(0, "M");
   const url = evaluate("DUSK_CONFIG.publicUrl");
   code.addData(url, "Byte");
@@ -101,4 +108,42 @@ test("leaderboard keeps the strongest result per name and QR encodes the public 
   assert.match(url, /^https:\/\/[^/]+\/dusk-run\/$/);
   assert.ok(code.getModuleCount() >= 29);
   assert.equal(code.isDark(0, 0), true);
+});
+
+test("shared leaderboard pages all runs and retries keep one copy", async () => {
+  const { default: worker } = await import("../leaderboard/worker.mjs");
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(fs.readFileSync(path.join(__dirname, "../leaderboard/schema.sql"), "utf8"));
+    const env = {
+      GAME_ORIGIN: "https://srivathsa49.github.io",
+      DB: {
+        prepare: query => ({ query, args: [], bind(...args) { return { query, args }; } }),
+        batch: async statements => statements.map(({ query, args }) => {
+          const statement = db.prepare(query);
+          return query.startsWith("SELECT") ? { results: statement.all(...args) } : statement.run(...args);
+        })
+      }
+    };
+    const endpoint = "https://leaderboard.example/scores";
+    const runs = Array.from({ length: 17 }, (_, index) => ({
+      id: `f0000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+      name: "Wobbly Marmot 34", distance: index * 7, coins: index
+    }));
+    const submit = () => new Request(endpoint, {
+      method: "POST", headers: { "Content-Type": "application/json", Origin: env.GAME_ORIGIN },
+      body: JSON.stringify({ runs })
+    });
+    assert.equal((await worker.fetch(submit(), env)).status, 200);
+    assert.equal((await worker.fetch(submit(), env)).status, 200);
+    const first = await (await worker.fetch(new Request(endpoint), env)).json();
+    const second = await (await worker.fetch(new Request(endpoint + "?offset=15"), env)).json();
+    assert.equal(first.total, 17);
+    assert.equal(first.runs[0].distance, 112);
+    assert.equal(first.runs.length, 15);
+    assert.equal(second.runs.length, 2);
+    assert.equal(second.runs[1].distance, 0);
+  } finally {
+    db.close();
+  }
 });
