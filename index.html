@@ -47,6 +47,7 @@
         <div class="stage" id="stage" data-mode="ready">
           <canvas id="scene" tabindex="-1" aria-label="Third-person view of a mountain trail with three lanes, steep slopes, and sharp turns"></canvas>
           <div class="cover-art" aria-hidden="true"></div>
+          <div class="camp-art" aria-hidden="true"><div class="camp-image"></div><div class="camp-morning"></div><div class="camp-sun"></div><div class="camp-glow"></div></div>
           <div class="stage-label" aria-hidden="true"><i></i><span id="trail-label">MOUNTAIN TRAIL</span></div>
           <div class="camp-distance"><span>NEXT CAMP</span><strong id="camp-distance">10.00 km</strong></div>
           <div class="bend-preview" id="bend-preview" hidden aria-hidden="true"><span id="bend-arrow"></span><div><strong id="bend-title"></strong><small id="bend-distance"></small></div></div>
@@ -58,10 +59,11 @@
             <h1 id="game-title">LOST IN<br><em>THE PINES.</em></h1>
             <p id="message">Night is closing in. Find a way down the mountain.</p>
             <form id="run-form">
-              <label id="name-field" for="player-name">PLAYER NAME<input id="player-name" name="player" type="text" maxlength="20" placeholder="Enter your name" autocomplete="nickname"></label>
+              <label id="name-field" for="player-name">TRAIL NICKNAME<input id="player-name" name="player" type="text" maxlength="20" placeholder="Blank for a funny name" autocomplete="nickname"></label>
               <button class="play-button" id="play" type="submit"><i aria-hidden="true"></i><span>Start running</span></button>
               <button type="button" class="camp-choice" id="camp-choice" hidden></button>
             </form>
+            <small id="leaderboard-notice" hidden>Finished runs appear under your trail nickname.</small>
           </div>
           <div id="announcement" class="sr-only" role="status"></div>
         </div>
@@ -90,7 +92,11 @@
     <p id="leaderboard-scope"></p>
     <ol id="leaderboard-list"></ol>
     <p id="leaderboard-empty" hidden>Finish a run to set the first score.</p>
-    <button id="publish-score" type="button" hidden>Post my last run</button>
+    <div class="leaderboard-pages" aria-label="Leaderboard pages">
+      <button id="scores-previous" type="button" disabled>Previous</button>
+      <span id="scores-page"></span>
+      <button id="scores-next" type="button" disabled>Next</button>
+    </div>
     <small role="status" id="leaderboard-status"></small>
   </dialog>
 </body>

@@ -1,30 +1,93 @@
 "use strict";
 
-const SCORE_KEY = "dusk-run-leaderboard";
-let currentScore = null;
+const SCORE_KEY = "dusk-run-runs-v2";
+const LEGACY_SCORE_KEY = "dusk-run-leaderboard";
+const SCORE_PAGE_SIZE = 15;
+let savedInMemory = [];
+let scorePage = 0;
+let activeSync = null;
 
-function localScores() {
+function readRows(key) {
   try {
-    const data = JSON.parse(localStorage.getItem(SCORE_KEY) || "[]");
+    const raw = localStorage.getItem(key);
+    const data = raw === null ? null : JSON.parse(raw);
     return Array.isArray(data) ? data.filter(row => row && typeof row.name === "string"
-      && Number.isSafeInteger(row.distance) && Number.isSafeInteger(row.coins)) : [];
+      && Number.isSafeInteger(row.distance) && Number.isSafeInteger(row.coins)) : null;
   } catch {
-    return [];
+    return null;
   }
 }
 
+function runId() {
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, match => {
+    const digit = Math.floor(Math.random() * 16);
+    return (match === "x" ? digit : (digit & 3) | 8).toString(16);
+  });
+}
+
+function randomTrailName() {
+  const first = ["Wheezy", "Grumpy", "Soggy", "Nimble", "Sleepy", "Wobbly"];
+  const last = ["Marmot", "Turnip", "Goat", "Chipmunk", "Pinecone", "Pika"];
+  const pick = items => items[Math.floor(Math.random() * items.length)];
+  return `${pick(first)} ${pick(last)} ${10 + Math.floor(Math.random() * 90)}`;
+}
+
+function cleanTrailName(name) {
+  return name.replace(/[\p{C}<>]/gu, "").trim().slice(0, 20).replace(/[\uD800-\uDBFF]$/u, "");
+}
+
+function persistScores(rows) {
+  savedInMemory = rows;
+  try { localStorage.setItem(SCORE_KEY, JSON.stringify(rows)); } catch { /* Keep this session's runs in memory. */ }
+}
+
+function localScores() {
+  const rows = readRows(SCORE_KEY);
+  if (rows) {
+    const all = new Map(savedInMemory.map(row => [row.id, row]));
+    for (const row of rows) {
+      if (!all.get(row.id)?.synced || row.synced) all.set(row.id, row);
+    }
+    return [...all.values()];
+  }
+  if (savedInMemory.length) return [...savedInMemory];
+  const legacy = readRows(LEGACY_SCORE_KEY);
+  if (!legacy?.length) return [];
+  const migrated = legacy.map(row => ({
+    id: runId(), name: row.name.toLowerCase() === "guest" ? randomTrailName() : cleanTrailName(row.name) || randomTrailName(),
+    distance: row.distance, coins: row.coins, ended: Date.now(), synced: false
+  }));
+  persistScores(migrated);
+  return migrated;
+}
+
 function rankScores(rows) {
-  return rows.sort((a, b) => b.distance - a.distance || b.coins - a.coins || a.name.localeCompare(b.name));
+  return rows.sort((a, b) => b.distance - a.distance || b.coins - a.coins || a.ended - b.ended || a.id.localeCompare(b.id));
 }
 
 function recordRun(name, distance, coins) {
-  currentScore = { name: name || "Guest", distance, coins };
-  const rows = localScores();
-  const index = rows.findIndex(row => row.name.toLowerCase() === currentScore.name.toLowerCase());
-  if (index < 0) rows.push(currentScore);
-  else if (rankScores([rows[index], currentScore])[0] === currentScore) rows[index] = currentScore;
-  try { localStorage.setItem(SCORE_KEY, JSON.stringify(rankScores(rows).slice(0, 50))); }
-  catch { /* The completed run still appears in this session. */ }
+  const score = { id: runId(), name: cleanTrailName(name) || randomTrailName(), distance, coins, ended: Date.now(), synced: false };
+  persistScores([...localScores(), score]);
+  if (DUSK_CONFIG.leaderboardApi) syncScores().catch(() => {});
+}
+
+function syncScores() {
+  if (!activeSync) {
+    activeSync = (async () => {
+      for (;;) {
+        const pending = localScores().filter(row => !row.synced).slice(0, 20);
+        if (!pending.length) return;
+        const response = await fetch(DUSK_CONFIG.leaderboardApi, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ runs: pending }), signal: AbortSignal.timeout(6000)
+        });
+        if (!response.ok) throw new Error("Could not sync leaderboard");
+        const delivered = new Set(pending.map(row => row.id));
+        persistScores(localScores().map(row => delivered.has(row.id) ? { ...row, synced: true } : row));
+      }
+    })().finally(() => { activeSync = null; });
+  }
+  return activeSync;
 }
 
 function gameShareUrl() {
@@ -55,9 +118,10 @@ function drawShareCode(target, url) {
   }
 }
 
-function renderScores(rows) {
+function renderScores(rows, offset, total) {
   const list = document.getElementById("leaderboard-list");
-  list.replaceChildren(...rows.slice(0, 10).map(score => {
+  list.start = offset + 1;
+  list.replaceChildren(...rows.map(score => {
     const row = document.createElement("li");
     const name = document.createElement("span");
     const value = document.createElement("strong");
@@ -67,24 +131,33 @@ function renderScores(rows) {
     return row;
   }));
   document.getElementById("leaderboard-empty").hidden = rows.length > 0;
+  document.getElementById("scores-previous").disabled = offset === 0;
+  document.getElementById("scores-next").disabled = offset + SCORE_PAGE_SIZE >= total;
+  document.getElementById("scores-page").textContent = rows.length ? `${offset + 1}–${offset + rows.length} of ${total}` : "";
 }
 
 async function showScores() {
   const scope = document.getElementById("leaderboard-scope");
   const status = document.getElementById("leaderboard-status");
-  const publish = document.getElementById("publish-score");
-  publish.hidden = !DUSK_CONFIG.leaderboardApi || !currentScore || currentScore.name === "Guest";
+  const page = scorePage;
+  const offset = page * SCORE_PAGE_SIZE;
   status.textContent = "";
-  scope.textContent = "Best run per name on this browser.";
-  const rows = localScores();
-  renderScores(rows.length ? rankScores(rows) : currentScore ? [currentScore] : []);
+  scope.textContent = "All finished runs on this browser.";
+  const rows = rankScores(localScores());
+  renderScores(rows.slice(offset, offset + SCORE_PAGE_SIZE), offset, rows.length);
   if (!DUSK_CONFIG.leaderboardApi) return;
   try {
-    const result = await fetch(DUSK_CONFIG.leaderboardApi, { signal: AbortSignal.timeout(5000) });
+    let queued = false;
+    try { await syncScores(); } catch { queued = true; }
+    const url = new URL(DUSK_CONFIG.leaderboardApi);
+    url.searchParams.set("offset", offset);
+    const result = await fetch(url, { signal: AbortSignal.timeout(5000) });
     if (!result.ok) throw new Error("Leaderboard request failed");
-    const scores = await result.json();
-    renderScores(scores);
-    scope.textContent = "Community scores. Only runs you post appear here.";
+    const { runs, total } = await result.json();
+    if (scorePage !== page || !Array.isArray(runs) || !Number.isInteger(total)) return;
+    renderScores(runs, offset, total);
+    scope.textContent = "All finished runs from the Dusk Run community.";
+    if (queued) status.textContent = "Some runs from this browser are waiting to sync.";
   } catch {
     status.textContent = "Community scores are unavailable. Showing this browser’s scores.";
   }
@@ -101,7 +174,9 @@ function initCommunity(onOpen) {
   link.textContent = url;
   drawShareCode(qr, url);
   document.getElementById("open-share").onclick = () => { onOpen(); shareStatus.textContent = ""; share.showModal(); };
-  document.getElementById("open-leaderboard").onclick = () => { onOpen(); board.showModal(); showScores(); };
+  document.getElementById("open-leaderboard").onclick = () => { onOpen(); scorePage = 0; board.showModal(); showScores(); };
+  document.getElementById("scores-previous").onclick = () => { if (scorePage > 0) scorePage -= 1; showScores(); };
+  document.getElementById("scores-next").onclick = () => { scorePage += 1; showScores(); };
   document.getElementById("copy-link").onclick = async () => {
     try {
       await navigator.clipboard.writeText(url);
@@ -116,22 +191,5 @@ function initCommunity(onOpen) {
     download.download = "dusk-run-qr.png";
     download.click();
   };
-  const publish = document.getElementById("publish-score");
-  publish.onclick = async () => {
-    const status = document.getElementById("leaderboard-status");
-    publish.disabled = true;
-    try {
-      const response = await fetch(DUSK_CONFIG.leaderboardApi, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(currentScore), signal: AbortSignal.timeout(5000)
-      });
-      if (!response.ok) throw new Error("Score request failed");
-      await showScores();
-      status.textContent = "Score posted.";
-    } catch {
-      status.textContent = "Could not post the run. Your score is saved on this browser.";
-    } finally {
-      publish.disabled = false;
-    }
-  };
+  if (DUSK_CONFIG.leaderboardApi) document.getElementById("leaderboard-notice").hidden = false;
 }
