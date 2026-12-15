@@ -183,7 +183,8 @@ function steer(direction) {
   if (state.mode !== "running" || state.encounterMotion) return;
   const { segment, along, next, canChangeLane } = currentTrail();
   const remaining = segment.length - along;
-  if (!next && remaining <= bendNotice(state.speed) && (direction === segment.turn || remaining < 130)) {
+  if (remaining <= bendNotice(state.speed) && (!next || !canChangeLane)
+    && (direction === segment.turn || remaining < 130)) {
     state.turnBuffer = direction;
     if (remaining <= turnWindow()) acceptTurn(segment);
     return;

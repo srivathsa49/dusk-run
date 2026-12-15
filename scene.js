@@ -103,7 +103,7 @@ class DuskScene {
     this.runner(runner, state);
     this.paint(this.floor);
     this.paint(this.models);
-    this.lighting(state.progress, trailPose(state, state.progress + Math.min(405, segment.length - along), 0), !staged);
+    this.lighting(Math.max(state.progress, state.distance * 52), trailPose(state, state.progress + Math.min(405, segment.length - along), 0), !staged);
 
     if (staged) {
       const veil = this.ctx.createLinearGradient(0, 0, this.width * (wide ? .67 : .94), 0);

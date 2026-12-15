@@ -6,7 +6,7 @@ An endless mountain runner with a chase camera that gradually moves into first p
 
 | Controls | Action |
 | --- | --- |
-| ← / → or A / D | Change lanes, or queue a turn when the directional cue is visible on the final stretch |
+| ← / → or A / D | Change lanes, or queue the upcoming signed turn once the trail narrows or you reach the final stretch |
 | ↑, W, or Space | Jump |
 | ↓ or S | Slide beneath branches or down steep slopes |
 | E or **Trail action** | Retreat from a goat, climb a section, or resume when the trail clears |
