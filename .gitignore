@@ -1,0 +1,4 @@
+node_modules/
+.wrangler/
+_site/
+leaderboard/wrangler.toml

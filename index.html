@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#151a1e">
+  <meta name="description" content="Dodge obstacles, collect coins, and slide down steep slopes in an endless 3D mountain runner.">
+  <title>Dusk Run — Lost in the mountains</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="trail.js" defer></script>
+  <script src="encounters.js" defer></script>
+  <script src="movement.js" defer></script>
+  <script src="hiker-motion.js" defer></script>
+  <script src="scene.js" defer></script>
+  <script src="audio.js" defer></script>
+  <script src="vendor/qrcode.js" defer></script>
+  <script src="config.js" defer></script>
+  <script src="community.js" defer></script>
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <div class="site">
+    <header class="masthead">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i></span><span>DUSK<span class="brand-accent">RUN</span></span></div>
+      <div class="masthead-actions">
+        <button id="open-leaderboard" type="button">Leaderboard</button>
+        <button id="open-share" type="button">Share game</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="game" aria-label="Dusk Run game">
+        <div class="game-bar">
+          <div class="scoreboard">
+            <div class="stat runner-stat"><span>RUNNER</span><strong id="runner-name">Guest</strong></div>
+            <div class="stat"><span>DISTANCE</span><strong id="distance">0000 <small>m</small></strong></div>
+            <div class="stat coin-stat"><span>COINS</span><strong><i class="coin-icon" aria-hidden="true"></i><b id="coins">0</b></strong></div>
+            <div class="stat"><span>BEST</span><strong id="best">0000 <small>m</small></strong></div>
+          </div>
+          <div class="game-options">
+            <button id="pause" class="icon-button pause-button" type="button" aria-label="Pause game" title="Pause (Esc)" disabled><span aria-hidden="true">Ⅱ</span></button>
+            <button id="sound" class="icon-button sound-button" type="button" aria-label="Game audio" aria-pressed="true" title="Toggle music and sound"><span class="speaker" aria-hidden="true"></span><span class="sound-wave" aria-hidden="true"></span></button>
+          </div>
+        </div>
+
+        <div class="stage" id="stage" data-mode="ready">
+          <canvas id="scene" tabindex="-1" aria-label="Third-person view of a mountain trail with three lanes, steep slopes, and sharp turns"></canvas>
+          <div class="cover-art" aria-hidden="true"></div>
+          <div class="stage-label" aria-hidden="true"><i></i><span id="trail-label">MOUNTAIN TRAIL</span></div>
+          <div class="bend-preview" id="bend-preview" hidden aria-hidden="true"><span id="bend-arrow"></span><div><strong id="bend-title"></strong><small id="bend-distance"></small></div></div>
+          <div class="turn-prompt" id="turn-prompt" aria-hidden="true" hidden>
+            <span id="turn-arrow"></span><strong id="turn-label"></strong>
+          </div>
+          <div class="overlay" id="overlay">
+            <div class="eyebrow" id="eyebrow"><span></span> ALONE ABOVE THE TREELINE</div>
+            <h1 id="game-title">LOST IN<br><em>THE PINES.</em></h1>
+            <p id="message">Night is closing in. Find a way down the mountain.</p>
+            <form id="run-form">
+              <label id="name-field" for="player-name">PLAYER NAME<input id="player-name" name="player" type="text" maxlength="20" placeholder="Enter your name" autocomplete="nickname"></label>
+              <button class="play-button" id="play" type="submit"><i aria-hidden="true"></i><span>Start running</span></button>
+            </form>
+          </div>
+          <div id="announcement" class="sr-only" role="status"></div>
+        </div>
+      </section>
+
+      <section class="controls" aria-label="Game controls">
+        <button class="control" id="turn-left" type="button" aria-label="Move left or turn left"><span class="control-label"><strong>Left</strong><small>Change lane or take a corner</small></span><span class="keys" aria-hidden="true"><kbd>←</kbd><kbd>A</kbd></span></button>
+        <button class="control" id="jump" type="button" aria-label="Jump"><span class="control-label"><strong>Jump</strong><small>Clear fallen logs</small></span><span class="keys" aria-hidden="true"><kbd>↑</kbd><kbd class="word-key">SPACE</kbd></span></button>
+        <button class="control" id="slide" type="button" aria-label="Slide"><span class="control-label"><strong>Slide</strong><small>Duck under branches or descend slopes</small></span><span class="keys" aria-hidden="true"><kbd>↓</kbd><kbd>S</kbd></span></button>
+        <button class="control" id="turn-right" type="button" aria-label="Move right or turn right"><span class="control-label"><strong>Right</strong><small>Change lane or take a corner</small></span><span class="keys" aria-hidden="true"><kbd>→</kbd><kbd>D</kbd></span></button>
+        <button class="control action-control" id="trail-action" type="button" aria-label="Respond to trail event"><span class="control-label"><strong>Trail action</strong><small>Retreat, climb, or keep going</small></span><span class="keys" aria-hidden="true"><kbd>E</kbd></span></button>
+      </section>
+    </main>
+  </div>
+  <dialog id="share-dialog" class="game-dialog" aria-labelledby="share-title">
+    <form method="dialog"><button class="dialog-close" aria-label="Close sharing">×</button></form>
+    <h2 id="share-title">Share Dusk Run</h2>
+    <p>Scan the code to open the game on another device.</p>
+    <canvas id="share-qr" aria-label="QR code for the game"></canvas>
+    <div class="share-actions"><a id="share-link"></a><button type="button" id="copy-link">Copy link</button><button type="button" id="save-qr">Save QR code</button></div>
+    <small role="status" id="share-status"></small>
+  </dialog>
+  <dialog id="leaderboard-dialog" class="game-dialog" aria-labelledby="leaderboard-title">
+    <form method="dialog"><button class="dialog-close" aria-label="Close leaderboard">×</button></form>
+    <h2 id="leaderboard-title">Leaderboard</h2>
+    <p id="leaderboard-scope"></p>
+    <ol id="leaderboard-list"></ol>
+    <p id="leaderboard-empty" hidden>Finish a run to set the first score.</p>
+    <button id="publish-score" type="button" hidden>Post my last run</button>
+    <small role="status" id="leaderboard-status"></small>
+  </dialog>
+</body>
+</html>

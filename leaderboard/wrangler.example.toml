@@ -1,0 +1,11 @@
+name = "dusk-run-leaderboard"
+main = "worker.mjs"
+compatibility_date = "2026-01-01"
+
+[vars]
+GAME_ORIGIN = "https://srivathsa49.github.io"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "dusk-run-scores"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"

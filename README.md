@@ -1,0 +1,54 @@
+# Dusk Run
+
+[Play Dusk Run](https://srivathsa49.github.io/dusk-run/) · [GitHub repository](https://github.com/srivathsa49/dusk-run)
+
+An endless mountain runner with a chase camera that gradually moves into first person. Look into upcoming switchbacks, collect coins, and make it down the trail as night falls. After the early trail, rockslides, mountain goats, and uphill scrambles interrupt the run.
+
+| Controls | Action |
+| --- | --- |
+| ← / → or A / D | Change lanes, or queue a turn when the directional cue is visible on the final stretch |
+| ↑, W, or Space | Jump |
+| ↓ or S | Slide beneath branches or down steep slopes |
+| E or **Trail action** | Retreat from a goat, climb a section, or resume when the trail clears |
+| Esc | Pause or resume |
+
+Select **Share game** to copy the public link or save its QR code. **Leaderboard** records the best result per name on the current browser, ranked by distance and then coins.
+
+## Run locally
+
+Open `index.html` in a browser. No package install or build is required. Run `node --test` with Node.js 22 or later to check turns, the later trail events, and the QR encoder.
+
+## GitHub and deployment
+
+The repository’s `origin` is the GitHub project. Git Credential Manager handles Git sign-in on Windows. GitHub CLI is optional. With GitHub CLI installed, `gh auth login --web` connects your account and `gh auth setup-git` configures Git to use it. For pull request work in ChatGPT, install and authorize the GitHub connector for this repository.
+
+```sh
+git clone https://github.com/srivathsa49/dusk-run.git
+cd dusk-run
+git switch -c codex/my-change
+# Edit and test the game.
+git add <changed-files>
+git commit -m "Describe the change"
+git push -u origin codex/my-change
+```
+
+Open a pull request into `main` on GitHub. Review and merge it to publish the update. The Pages workflow deploys after pushes to `main`. For a fork, select **Settings → Pages → GitHub Actions** as the source and update the fallback share URL in `config.js`. The share panel uses the live site’s own URL on HTTPS.
+
+[GitHub Pages source settings](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) · [GitHub CLI authentication](https://docs.github.com/en/github-cli/github-cli/authenticating-with-github-cli)
+
+## Optional shared leaderboard
+
+GitHub Pages hosts the static game. To let players compare scores across devices, deploy the included Cloudflare Worker and D1 database.
+
+1. In `leaderboard/`, run `npx wrangler login` and `npx wrangler d1 create dusk-run-scores`.
+2. Copy `wrangler.example.toml` to `wrangler.toml` and replace the database ID. Set `GAME_ORIGIN` to the site origin without its repository path or a trailing slash.
+3. Run `npx wrangler d1 execute dusk-run-scores --remote --file schema.sql`, then `npx wrangler deploy`.
+4. Set `leaderboardApi` in `config.js` to your Worker’s HTTPS URL followed by `/scores`, then push to `main`.
+
+Shared scores are posted only when a player presses **Post my last run**. The public list shows the chosen display name, distance, and coin count. Scores are client-reported, and display names are public aliases.
+
+[Cloudflare D1 setup](https://developers.cloudflare.com/d1/get-started/)
+
+## Credits
+
+Original game, mountain artwork, character animation, and synthesized ambience. The local QR encoder is [qrcode-generator 1.4.4](https://www.npmjs.com/package/qrcode-generator/v/1.4.4) by Kazuhiko Arase, distributed under the [MIT license](vendor/LICENSE-qrcode-generator.txt).
