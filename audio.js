@@ -48,9 +48,11 @@ class DuskAudio {
     this.wind = this.context.createBufferSource();
     this.wind.buffer = this.windBuffer;
     this.wind.loop = true;
-    const windLevel = this.context.createGain();
-    windLevel.gain.value = .29;
-    this.wind.connect(windLevel).connect(this.music);
+    this.windLevel = this.context.createGain();
+    this.windLevel.gain.value = .43;
+    this.windPan = this.context.createStereoPanner();
+    this.wind.connect(this.windPan).connect(this.windLevel).connect(this.music);
+    this.nextGust = now;
     this.wind.start(now);
     this.tick();
   }
@@ -84,17 +86,17 @@ class DuskAudio {
     return buffer;
   }
 
-  gravel(sliding) {
+  gravel(sliding, when = this.context.currentTime, loudness = 1, cutoff = sliding ? 1240 : 790) {
     const source = this.context.createBufferSource();
     const filter = this.context.createBiquadFilter();
     const level = this.context.createGain();
     source.buffer = this.gravelBuffer;
     source.playbackRate.value = (sliding ? .83 : 1.35) + Math.random() * .34;
     filter.type = "lowpass";
-    filter.frequency.value = sliding ? 1240 : 790;
-    level.gain.value = sliding ? .21 : .155;
+    filter.frequency.value = cutoff;
+    level.gain.value = (sliding ? .21 : .155) * loudness;
     source.connect(filter).connect(level).connect(this.master);
-    source.start();
+    source.start(when);
   }
 
   voice(destination, start, from, to, duration, volume, waveform, attack = .025) {
@@ -111,8 +113,16 @@ class DuskAudio {
     oscillator.stop(start + duration + .02);
   }
 
-  tick() {
+  tick(speed = 0, terrain = "wide") {
     if (!this.music) return;
+    const now = this.context.currentTime;
+    if (now >= this.nextGust) {
+      const exposed = ["ledge", "climb", "slope"].includes(terrain) ? .23 : .08;
+      const gust = .14 * (1 + Math.sin(now * 1.03) * Math.cos(now * .28));
+      this.windLevel.gain.setTargetAtTime(.36 + exposed + speed / 2600 + gust, now, .25);
+      this.windPan.pan.setTargetAtTime(Math.sin(now * .52) * .52, now, .4);
+      this.nextGust = now + .15;
+    }
     const phrase = [294, 0, 311, 349, 0, 220, 0, 0, 294, 0, 262, 220, 233, 0, 196, 0,
       294, 311, 0, 440, 349, 0, 311, 0, 277, 0, 233, 196, 0, 220, 0, 0];
     const chords = [[73.42, 110, 146.83], [77.78, 116.54, 155.56], [65.41, 98, 130.81], [69.30, 110, 138.59]];
@@ -147,15 +157,27 @@ class DuskAudio {
       this.gravel(kind === "grit");
       return;
     }
+    if (kind === "rockfall") {
+      const start = this.context.currentTime;
+      this.voice(this.master, start, 94, 24, 1.25, .16, "triangle", .04);
+      for (let index = 0; index < 9; index += 1) {
+        this.gravel(true, start + index * .14 + Math.random() * .09, 1.45 - index * .09, 610 + Math.random() * 1450);
+      }
+      return;
+    }
+    if (kind === "goat") {
+      const start = this.context.currentTime;
+      this.voice(this.master, start, 390, 235, .69, .11, "triangle", .045);
+      this.voice(this.master, start+.45, 448, 297, .54, .082, "sine", .09);
+      return;
+    }
     const effects = {
       start: [240, 350, .22, .055, "sine"],
       jump: [155, 310, .14, .035, "sine"],
       slide: [158, 57, .22, .045, "triangle"],
       coin: [880, 1320, .25, .075, "sine"],
       turn: [392, 587, .17, .049, "sine"],
-      crash: [105, 29, .37, .15, "triangle"],
-      rockfall: [78, 25, .91, .14, "triangle"],
-      goat: [443, 296, .48, .085, "triangle"]
+      crash: [105, 29, .37, .15, "triangle"]
     };
     this.voice(this.master, this.context.currentTime, ...effects[kind]);
   }

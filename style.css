@@ -63,6 +63,11 @@ button:disabled { cursor: default; }
 .turn-prompt { position: absolute; top: 16px; left: 50%; z-index: 1; transform: translateX(-50%); display: grid; align-items: center; grid-template-columns: auto 1fr; column-gap: 9px; padding: 6px 13px 9px; min-width: 155px; color: #ffedc3; border: 1px solid #f8c79d65; border-radius: 8px; background: #292031ed; font-size: 11px; white-space: nowrap; pointer-events: none; }
 .turn-prompt > span { font-size: 23px; line-height: 1; }
 .turn-prompt[data-active="true"] { border-color: #ffe4a0; color: #2e2031; background: #ffcc7b; }
+.turn-prompt[data-sign="true"] { min-width: 0; display: block; padding: 6px 10px; }
+.turn-prompt[data-sign="true"] > span { font-size: 32px; }
+.camp-distance { position: absolute; right: 24px; bottom: 18px; z-index: 1; display: grid; gap: 4px; min-width: 96px; padding: 8px 11px; border: 1px solid #c5bea958; border-radius: 7px; color: #fde5bb; background: #172127e8; font: 700 10px Consolas, monospace; letter-spacing: .09em; pointer-events: none; }
+.camp-distance strong { font-size: 13px; letter-spacing: .02em; }
+.camp-choice { min-height: 40px; padding: 6px 12px; border: 1px solid #777878; border-radius: 7px; background: #263037; font-size: 12px; font-weight: 700; }
 .bend-preview { position: absolute; z-index: 1; left: 24px; top: 20px; display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid #f8c79d80; border-radius: 8px; background: #192429f2; color: #ffdfaa; pointer-events: none; }
 .bend-preview > span { line-height: 1; font-size: 34px; }
 .bend-preview strong, .bend-preview small { display: block; font-size: 11px; line-height: 1.4; }
@@ -122,6 +127,8 @@ kbd { display: grid; place-items: center; min-width: 24px; height: 24px; padding
   .masthead { height: 76px; }
 }
 @media (max-width: 550px) {
+  .camp-distance { right: 8px; bottom: 8px; min-width: 0; padding: 5px 7px; font-size: 8px; }
+  .camp-distance strong { font-size: 10px; }
   .site { width: calc(100% - 24px); }
   .masthead { height: 63px; }
   .brand { font-size: 19px; gap: 8px; }

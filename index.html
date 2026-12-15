@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="style.css">
   <script src="trail.js" defer></script>
   <script src="encounters.js" defer></script>
+  <script src="checkpoints.js" defer></script>
   <script src="movement.js" defer></script>
   <script src="hiker-motion.js" defer></script>
   <script src="scene.js" defer></script>
@@ -47,6 +48,7 @@
           <canvas id="scene" tabindex="-1" aria-label="Third-person view of a mountain trail with three lanes, steep slopes, and sharp turns"></canvas>
           <div class="cover-art" aria-hidden="true"></div>
           <div class="stage-label" aria-hidden="true"><i></i><span id="trail-label">MOUNTAIN TRAIL</span></div>
+          <div class="camp-distance"><span>NEXT CAMP</span><strong id="camp-distance">10.00 km</strong></div>
           <div class="bend-preview" id="bend-preview" hidden aria-hidden="true"><span id="bend-arrow"></span><div><strong id="bend-title"></strong><small id="bend-distance"></small></div></div>
           <div class="turn-prompt" id="turn-prompt" aria-hidden="true" hidden>
             <span id="turn-arrow"></span><strong id="turn-label"></strong>
@@ -58,6 +60,7 @@
             <form id="run-form">
               <label id="name-field" for="player-name">PLAYER NAME<input id="player-name" name="player" type="text" maxlength="20" placeholder="Enter your name" autocomplete="nickname"></label>
               <button class="play-button" id="play" type="submit"><i aria-hidden="true"></i><span>Start running</span></button>
+              <button type="button" class="camp-choice" id="camp-choice" hidden></button>
             </form>
           </div>
           <div id="announcement" class="sr-only" role="status"></div>

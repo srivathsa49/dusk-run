@@ -6,7 +6,7 @@ const vm = require("node:vm");
 const qrCode = require("../vendor/qrcode.js");
 
 const context = vm.createContext({});
-for (const name of ["trail", "encounters", "movement", "config", "community"]) {
+for (const name of ["trail", "encounters", "checkpoints", "movement", "config", "community"]) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", `${name}.js`), "utf8"), context);
 }
 const evaluate = script => vm.runInContext(script, context);
@@ -33,38 +33,59 @@ test("late events stop, retreat, and climb without crossing their control limits
   const summary = evaluate(`(() => {
     const rock = createEncounter(3);
     const sounds = [];
-    const wait = updateEncounter(rock, 628, .1, kind => sounds.push(kind));
-    updateEncounter(rock, 628, 2.2, () => {});
+    const lethal = createEncounter(3);
+    const crash = updateEncounter(lethal, 650, 430, .1, () => {}).crash;
+    updateEncounter(rock, 260, 430, .1, kind => sounds.push(kind));
+    actOnEncounter(rock, 310);
+    const brake = updateEncounter(rock, 310, 430, .1, () => {});
+    const wait = updateEncounter(rock, 370, 0, .1, () => {});
+    updateEncounter(rock, 370, 2, 2.2, () => {});
     const rockReady = rock.phase;
-    actOnEncounter(rock, 628);
+    actOnEncounter(rock, 370);
     const goat = createEncounter(4);
-    updateEncounter(goat, 628, .1, kind => sounds.push(kind));
-    actOnEncounter(goat, 628);
-    const retreat = updateEncounter(goat, 628, .1, () => {});
-    updateEncounter(goat, retreat.limit, 1.7, () => {});
+    updateEncounter(goat, 260, 420, .1, kind => sounds.push(kind));
+    actOnEncounter(goat, 380);
+    updateEncounter(goat, 440, 0, .1, () => {});
+    actOnEncounter(goat, 440);
+    const retreat = updateEncounter(goat, 440, 0, .1, () => {});
+    updateEncounter(goat, retreat.limit, 0, 1.7, () => {});
     const goatReady = goat.phase;
     actOnEncounter(goat, retreat.limit);
     const climb = createEncounter(5);
     let location = climb.at;
-    updateEncounter(climb, location, .1, () => {});
-    for (let step = 0; step < 3; step++) {
+    updateEncounter(climb, location, 0, .1, () => {});
+    for (let step = 0; step < CLIMB_STEPS; step++) {
       actOnEncounter(climb, location);
-      location = updateEncounter(climb, location, .1, () => {}).limit;
-      updateEncounter(climb, location, .1, () => {});
+      location = updateEncounter(climb, location, 0, .1, () => {}).limit;
+      updateEncounter(climb, location, 0, .1, () => {});
     }
     const trail = { sections: makeSections(5, 3200, 0, climb) };
-    return { wait, rockReady, retreat, goatReady, location, climbReady: climb.phase,
+    return { crash, brake, wait, rockReady, retreat, goatReady, location, climbReady: climb.phase,
       elevationGain: trailHeight(trail, location) - trailHeight(trail, climb.at), sounds: sounds.join(",") };
   })()`);
   assert.equal(summary.wait.speed, 0);
+  assert.equal(summary.brake.braking, true);
+  assert.match(summary.crash, /rockslide/);
   assert.equal(summary.rockReady, "resume");
   assert.equal(summary.retreat.speed, -188);
-  assert.equal(summary.retreat.limit, 373);
+  assert.equal(summary.retreat.limit, 185);
   assert.equal(summary.goatReady, "resume");
-  assert.equal(summary.location, 906);
+  assert.equal(summary.location, 1048);
   assert.equal(summary.climbReady, "resume");
-  assert.ok(summary.elevationGain > 60);
+  assert.ok(summary.elevationGain > 200);
   assert.equal(summary.sounds, "rockfall,goat");
+});
+
+test("ten-kilometer camp labels, overnight lighting, and stored routes", () => {
+  assert.equal(evaluate("campDistanceLabel(0, CAMP_INTERVAL)"), "10.00 km");
+  assert.equal(evaluate("campDistanceLabel(9703, CAMP_INTERVAL)"), "297 m");
+  assert.equal(evaluate("campDistanceLabel(10000, CAMP_INTERVAL)"), "CLEARING AHEAD");
+  assert.ok(evaluate("trailNight(510000, 0) > trailNight(70000, 0)"));
+  assert.ok(evaluate("trailNight(520200, 520200) < trailNight(0, 0)"));
+  assert.equal(evaluate('loadCheckpoint("{broken")'), null);
+  assert.equal(evaluate(`loadCheckpoint(JSON.stringify({ version: 1, name: "Hiker", run: {
+    current: 0, progress: 520520, distance: 10010, nextCamp: 20000, segments: [{ sections: [{ kind: "wide" }] }]
+  } })).run.nextCamp`), 20000);
 });
 
 test("leaderboard keeps the strongest result per name and QR encodes the public URL", () => {

@@ -2,17 +2,19 @@
 
 [Play Dusk Run](https://srivathsa49.github.io/dusk-run/) · [GitHub repository](https://github.com/srivathsa49/dusk-run)
 
-An endless mountain runner with a chase camera that gradually moves into first person. Look into upcoming switchbacks, collect coins, and make it down the trail as night falls. After the early trail, rockslides, mountain goats, and uphill scrambles interrupt the run.
+An endless mountain runner with a chase camera that gradually moves into first person. Look into upcoming switchbacks, collect coins, and make it down the trail as night falls. Watch for hazard signs and listen for falling rocks or a mountain goat. The warning gives you time to brake, and continuing into danger ends the run.
 
 | Controls | Action |
 | --- | --- |
 | ← / → or A / D | Change lanes, or queue the upcoming signed turn once the trail narrows or you reach the final stretch |
 | ↑, W, or Space | Jump |
 | ↓ or S | Slide beneath branches or down steep slopes |
-| E or **Trail action** | Retreat from a goat, climb a section, or resume when the trail clears |
+| E or **Trail action** | Brake for danger, retreat from a goat, climb a step, or resume when the trail clears |
 | Esc | Pause or resume |
 
 Select **Share game** to copy the public link or save its QR code. **Leaderboard** records the best result per name on the current browser, ranked by distance and then coins.
+
+Each hazard explains itself the first time you encounter it on this browser. Later encounters use signs and sound. After each 10 km milestone, the next safe clearing becomes an overnight checkpoint. The HUD shows the distance to the next camp. You can close the game at camp and reopen it later on the same browser, or select **Start next morning** to continue immediately with brighter light.
 
 ## Run locally
 

@@ -25,6 +25,7 @@ let lastFrame = 0;
 let runnerName = readSaved("dusk-run-player") || "";
 let best = bestFor(runnerName);
 let audioEnabled = readSaved("dusk-run-sound") !== "off";
+let savedCamp = loadCheckpoint(readSaved(CHECKPOINT_KEY));
 
 function readSaved(key) {
   try { return localStorage.getItem(key); }
@@ -82,25 +83,62 @@ function resetRun() {
     elapsed: 0, height: 0, verticalSpeed: 0, slideTime: 0, sliding: false,
     armed: false, cue: "", flash: 0, turnBuffer: 0,
     lane: 0, lateral: 0, lateralVelocity: 0, slope: null, kind: "", footstep: 0,
-    gait: 0, crouch: 0, impact: 0, jumpAge: 0, encounterMotion: "", reversing: false, bendCue: ""
+    gait: 0, crouch: 0, impact: 0, jumpAge: 0, encounterMotion: "", reversing: false, bendCue: "",
+    nextCamp: CAMP_INTERVAL, dayStart: 0
   });
   scene.reset();
   slideInputs.clear();
   for (let index = 0; index < 3; index += 1) addSegment();
   setScore("distance", 0);
+  refreshCampDistance();
   element("coins").textContent = "0";
+}
+
+function refreshCampDistance() {
+  element("camp-distance").textContent = campDistanceLabel(state.distance, state.nextCamp);
+}
+
+function reachCamp() {
+  state.nextCamp = (Math.floor(state.distance / CAMP_INTERVAL) + 1) * CAMP_INTERVAL;
+  state.slope = null;
+  state.speed = 0;
+  slideInputs.clear();
+  const checkpoint = JSON.stringify({ version: 1, name: runnerName, run: state });
+  savedCamp = loadCheckpoint(checkpoint);
+  save(CHECKPOINT_KEY, checkpoint);
+  refreshCampDistance();
+  setMode("camp");
+}
+
+function returnToCamp() {
+  if (!savedCamp) return;
+  // Keep the saved route independent of later coin pickups and encounters.
+  Object.assign(state, JSON.parse(JSON.stringify(savedCamp.run)));
+  runnerName = savedCamp.name;
+  nameInput.value = runnerName;
+  best = bestFor(runnerName);
+  displayName();
+  setScore("distance", state.distance);
+  element("coins").textContent = String(state.coins);
+  refreshCampDistance();
+  scene.reset();
+  setMode("camp");
 }
 
 function setMode(mode, reason = "") {
   state.mode = mode;
   stage.dataset.mode = mode;
   overlay.hidden = mode === "running";
-  pauseButton.disabled = mode === "ready" || mode === "over";
+  pauseButton.disabled = mode !== "running" && mode !== "paused";
   const paused = mode === "paused";
+  const atCamp = mode === "camp";
   pauseButton.setAttribute("aria-label", paused ? "Resume game" : "Pause game");
   pauseButton.title = paused ? "Resume (Esc)" : "Pause (Esc)";
   pauseButton.firstElementChild.textContent = paused ? "▶" : "Ⅱ";
-  element("name-field").hidden = paused;
+  element("name-field").hidden = paused || atCamp;
+  const campChoice = element("camp-choice");
+  campChoice.hidden = !(atCamp || (mode === "over" && savedCamp));
+  campChoice.textContent = atCamp ? "Start a new run" : "Return to last camp";
   audio.setRunning(mode === "running");
   if (mode === "running") {
     state.cue = "";
@@ -111,13 +149,13 @@ function setMode(mode, reason = "") {
   }
   prompt.hidden = true;
   element("bend-preview").hidden = true;
-  if (paused || mode === "over") {
-    element("eyebrow").lastChild.nodeValue = paused ? " RUN PAUSED" : " RUN COMPLETE";
-    element("game-title").innerHTML = paused ? "CATCH YOUR<br><em>BREATH.</em>" : "THE TRAIL<br><em>WENT DARK.</em>";
-    element("message").textContent = paused
+  if (paused || atCamp || mode === "over") {
+    element("eyebrow").lastChild.nodeValue = atCamp ? " CHECKPOINT SAVED" : paused ? " RUN PAUSED" : " RUN COMPLETE";
+    element("game-title").innerHTML = atCamp ? "REST<br><em>UNTIL DAWN.</em>" : paused ? "CATCH YOUR<br><em>BREATH.</em>" : "THE TRAIL<br><em>WENT DARK.</em>";
+    element("message").textContent = atCamp ? `Camp reached at ${(state.distance / 1000).toFixed(2)} km. Your run is saved on this browser.` : paused
       ? `Your run is paused at ${state.distance} m.`
       : `${state.distance} m · ${state.coins} ${state.coins === 1 ? "coin" : "coins"}. ${reason}`;
-    playButton.lastElementChild.textContent = paused ? "Resume running" : "Run again";
+    playButton.lastElementChild.textContent = atCamp ? "Start next morning" : paused ? "Resume running" : "Run again";
     announcement.textContent = element("message").textContent;
     playButton.focus({ preventScroll: true });
     scene.draw(state);
@@ -127,10 +165,13 @@ function setMode(mode, reason = "") {
 function play() {
   if (state.mode === "running") return;
   audio.unlock();
-  if (state.mode === "paused") {
+  if (state.mode === "paused" || state.mode === "camp") {
+    if (state.mode === "camp") state.dayStart = state.progress;
     setMode("running");
     return;
   }
+  savedCamp = null;
+  save(CHECKPOINT_KEY, "");
   runnerName = nameInput.value.trim();
   nameInput.value = runnerName;
   best = bestFor(runnerName);
@@ -256,13 +297,23 @@ function updatePrompt(trail) {
     const distance = element("bend-distance");
     if (distance.textContent !== detail) distance.textContent = detail;
   } else state.bendCue = "";
-  const event = encounterCue(segment.encounter, along);
-  if (event) {
-    cue = event.label;
-    arrow = event.icon;
-    active = event.active;
+  const event = segment.encounter;
+  const warning = encounterCue(event, along);
+  if (warning) {
+    if (event.tutorial === undefined) {
+      const key = `dusk-run-lesson:${event.type}`;
+      event.tutorial = readSaved(key) !== "seen";
+      if (event.tutorial) save(key, "seen");
+    }
+    cue = event.tutorial ? warning.label : `sign-${warning.icon}`;
+    arrow = warning.icon;
+    active = warning.active;
   } else if (slope) {
-    cue = state.slope === slope ? "SLIDING DOWN" : "STEEP SLOPE · SLIDE";
+    if (slope.tutorial === undefined) {
+      slope.tutorial = readSaved("dusk-run-lesson:slope") !== "seen";
+      if (slope.tutorial) save("dusk-run-lesson:slope", "seen");
+    }
+    cue = slope.tutorial ? (state.slope === slope ? "SLIDING DOWN" : "STEEP SLOPE · SLIDE") : "sign-↓";
     arrow = "↓";
     active = state.slope !== slope;
   } else if (next && section.kind === "wide" && !canChangeLane && next.kind !== "wide") {
@@ -274,15 +325,21 @@ function updatePrompt(trail) {
   prompt.hidden = !cue;
   if (!cue) return;
   prompt.dataset.active = String(active);
+  prompt.dataset.sign = String(cue.startsWith("sign-"));
   element("turn-arrow").textContent = arrow;
-  element("turn-label").textContent = cue;
-  announcement.textContent = cue;
+  element("turn-label").textContent = cue.startsWith("sign-") ? "" : cue;
+  const signNames = { "▶": "Trail clear", "↑": "Climb ahead", "↓": "Steep slope" };
+  announcement.textContent = cue.startsWith("sign-") ? (signNames[arrow] || "Danger ahead") : cue;
 }
 
 function update(dt) {
   state.elapsed += dt;
   const trail = currentTrail();
-  const control = updateEncounter(trail.segment.encounter, trail.along, dt, kind => audio.effect(kind));
+  const control = updateEncounter(trail.segment.encounter, trail.along, state.speed, dt, kind => audio.effect(kind));
+  if (control?.crash) {
+    finish(control.crash);
+    return;
+  }
   const event = trail.segment.encounter;
   state.encounterMotion = control && event.phase !== "ahead" ? event.phase : "";
   state.reversing = state.encounterMotion === "retreat";
@@ -301,7 +358,7 @@ function update(dt) {
   if (control) {
     const limit = trail.segment.start + control.limit;
     state.progress = state.reversing ? Math.max(state.progress, limit) : Math.min(state.progress, limit);
-    if (control.speed === 0) state.speed = 0;
+    if (control.speed === 0 && !control.braking) state.speed = 0;
   }
   if (blockedSlope && downhill) state.speed = 0;
   if (!trail.canChangeLane || state.encounterMotion === "climbing") state.lane = 0;
@@ -316,6 +373,7 @@ function update(dt) {
   if (distance !== state.distance) {
     setScore("distance", distance);
     state.distance = distance;
+    refreshCampDistance();
   }
   if (state.height > 0) {
     state.jumpAge += dt;
@@ -393,7 +451,15 @@ function update(dt) {
     element("coins").textContent = String(state.coins);
     audio.effect("coin");
   }
-  updatePrompt(currentTrail());
+  const here = currentTrail();
+  const clear = here.section.kind === "wide" && here.remaining > 315 && along > 140
+    && (!segment.encounter || segment.encounter.phase === "done" || along > segment.encounter.at + 410)
+    && segment.obstacles.every(item => Math.abs(item.at - along) > 225);
+  if (state.distance >= state.nextCamp && clear && !state.height && !state.sliding && !state.armed && !state.turnBuffer) {
+    reachCamp();
+    return;
+  }
+  updatePrompt(here);
 }
 
 function frame(now) {
@@ -405,7 +471,7 @@ function frame(now) {
       update(step);
       remaining -= step;
     }
-    audio.tick();
+    audio.tick(state.speed, state.kind);
     scene.draw(state, cameraStep);
   }
   lastFrame = now;
@@ -464,6 +530,12 @@ element("run-form").addEventListener("submit", event => {
   event.preventDefault();
   play();
 });
+element("camp-choice").addEventListener("click", () => {
+  if (state.mode === "camp") {
+    state.mode = "ready";
+    play();
+  } else returnToCamp();
+});
 pauseButton.addEventListener("click", togglePause);
 bindAction("jump", jump);
 bindAction("slide", slide, input => slideInputs.delete(input));
@@ -486,6 +558,7 @@ document.addEventListener("visibilitychange", () => {
 nameInput.value = runnerName;
 displayName();
 resetRun();
+if (savedCamp) returnToCamp();
 new ResizeObserver(() => scene.draw(state)).observe(element("stage"));
 scene.draw(state);
 initCommunity(() => {

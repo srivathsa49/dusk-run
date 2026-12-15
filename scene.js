@@ -9,6 +9,7 @@ const DARK_STONE = ["#545e62", "#3d464e", "#303943", "#727b78"];
 const BRASS = ["#c49362", "#866443", "#564b3d", "#e6bd87"];
 const WOOD = ["#705a43", "#574737", "#414033", "#9a8060"];
 const SPRUCE_CROP = [151, 6, 693, 1510];
+const MOUNTAIN_GOAT_CROP = [203, 13, 1082, 995];
 
 function sceneImage(filename) {
   const image = new Image();
@@ -32,6 +33,7 @@ class DuskScene {
     this.hikerSheet = sceneImage("hiker-poses.png");
     this.hikerActions = sceneImage("hiker-actions.png");
     this.pineImage = sceneImage("spruce.png");
+    this.goatImage = sceneImage("mountain-goat.png");
     this.materials = {};
     this.materialAtlas.addEventListener("load", () => {
       const names = ["dirt", "rock", "scree", "wood"];
@@ -103,7 +105,8 @@ class DuskScene {
     this.runner(runner, state);
     this.paint(this.floor);
     this.paint(this.models);
-    this.lighting(Math.max(state.progress, state.distance * 52), trailPose(state, state.progress + Math.min(405, segment.length - along), 0), !staged);
+    const light = trailNight(Math.max(state.progress, state.distance * 52), state.dayStart);
+    this.lighting(light, trailPose(state, state.progress + Math.min(405, segment.length - along), 0), !staged);
 
     if (staged) {
       const veil = this.ctx.createLinearGradient(0, 0, this.width * (wide ? .67 : .94), 0);
@@ -145,10 +148,8 @@ class DuskScene {
     ctx.fill();
   }
 
-  lighting(progress, trailAhead, moving) {
+  lighting(night, trailAhead, moving) {
     const ctx = this.ctx;
-    const light = Math.min(1, progress / 27200);
-    const night = light * light * (3 - 2 * light);
     if (night > 0) {
       ctx.save();
       ctx.globalCompositeOperation = "multiply";
@@ -581,11 +582,23 @@ class DuskScene {
   }
 
   encounter(segment, event) {
+    if (event.phase !== "done") {
+      const marker = this.frameAt(segment, event.at - 310, -108);
+      this.box(marker, 0, 0, 0, 7, 86, 11, WOOD, "wood");
+      const sign = "#f6bd63";
+      this.face(marker, [[0,112,-6], [31,64,-6], [-31,64,-6]], "#25282b", this.models, -1);
+      this.face(marker, [[0,104,-7], [25,68,-7], [-25,68,-7]], sign, this.models, -2);
+      const glyph = event.type === "climb"
+        ? [[-4,74,-8], [4,74,-8], [4,86,-8], [10,86,-8], [0,97,-8], [-10,86,-8], [-4,86,-8]]
+        : [[-3,80,-8], [3,80,-8], [4,94,-8], [-4,94,-8]];
+      this.face(marker, glyph, "#25282b", this.models, -3);
+      if (event.type !== "climb") this.face(marker, [[-3,73,-8], [3,73,-8], [3,77,-8], [-3,77,-8]], "#25282b", this.models, -3);
+    }
     if (event.type === "rockfall") {
       const settled = event.phase === "resume" || event.phase === "done";
-      if (!settled && event.phase !== "waiting") return;
+      if (!settled && !event.warned) return;
       for (let index = 0; index < 7; index += 1) {
-        const phase = settled ? 1 : Math.min(1, Math.max(0, (event.time - index * .13) / 1.07));
+        const phase = settled ? 1 : Math.max(0, Math.min(1, (event.age - index * .19) / 1.42));
         if (!settled && phase === 0) continue;
         const endX = (index % 2 ? -1 : 1) * (100 + index % 3 * 13);
         const frame = this.frameAt(segment, event.at + index * 22, blendValue(237, endX, phase));
@@ -595,6 +608,13 @@ class DuskScene {
     } else if (event.type === "goat" && event.phase !== "done" && event.phase !== "resume") {
       const crossing = event.phase === "crossing" ? Math.min(1, event.time / 1.65) : 0;
       const frame = this.frameAt(segment, event.at, crossing * 269);
+      if (imageReady(this.goatImage)) {
+        const sway = crossing > 0 ? Math.sin(crossing * 45) * .05 : Math.sin(event.age * 2.1) * .014;
+        this.slab(frame, -28, 28, -9, 12, .9, "#1a212c48", -6);
+        const rise = crossing > 0 ? Math.abs(Math.sin(crossing * 45)) * 2.1 : 0;
+        this.billboard(frame, this.goatImage, MOUNTAIN_GOAT_CROP, rise, 70, { flip: crossing > 0, tilt: sway });
+        return;
+      }
       const fur = ["#d0c1a1", "#908479", "#6c655c", "#ddd4bd"];
       const horn = ["#5b534b", "#4b4742", "#302e2c", "#7e7263"];
       this.box(frame, -4, 21, 0, 51, 25, 20, fur);
@@ -607,9 +627,9 @@ class DuskScene {
         this.box(frame, 22, 52, side * 5, 4, 10, 4, horn);
       }
     } else if (event.type === "climb") {
-      for (let step = 0; step < 3; step += 1) {
-        const grip = this.frameAt(segment, event.at + step * 62 + 24);
-        this.box(grip, 0, 0, 0, 80 - step * 9, 6, 18, STONE, "rock");
+      for (let step = 0; step < CLIMB_STEPS; step += 1) {
+        const grip = this.frameAt(segment, event.at + step * CLIMB_STRIDE + 29);
+        this.box(grip, 0, -3, 0, 103 - step * 10, 13, 25, STONE, "rock");
       }
     }
   }

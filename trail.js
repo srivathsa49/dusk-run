@@ -16,10 +16,13 @@ function makeSections(index, length, elevation, encounter = null) {
   const layout = first
     ? [["wide", 0], ["single", 1100], ["wide", 1570], ["slope", 2190], ["wide", 2640]]
     : [["wide", 0], [choke, length*.31], ["wide", length*.49], [descent, length*.66], ["wide", length*.81]];
-  if (encounter?.type === "climb") layout.splice(1, 0, ["climb", encounter.at]);
+  if (encounter?.type === "climb") {
+    layout[1][1] = Math.max(layout[1][1], encounter.at + CLIMB_STEPS * CLIMB_STRIDE + 12);
+    layout.splice(1, 0, ["climb", encounter.at]);
+  }
   return layout.map(([kind, start], position) => {
     const end = layout[position + 1]?.[1] ?? length;
-    const grade = kind === "slope" ? -.31 : kind === "climb" ? .38 : kind === "ledge" ? -.044 : kind === "single" ? .025 : 0;
+    const grade = kind === "slope" ? -.31 : kind === "climb" ? .66 : kind === "ledge" ? -.044 : kind === "single" ? .025 : 0;
     const section = { kind, start, end, grade, elevation };
     elevation += (end - start) * grade;
     return section;
