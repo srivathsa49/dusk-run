@@ -12,6 +12,10 @@ const prompt = element("turn-prompt");
 const announcement = element("announcement");
 const scene = new DuskScene(canvas);
 const audio = new DuskAudio();
+const audioDialog = element("audio-dialog");
+const musicMode = element("music-mode");
+const localMusic = new LocalSoundtrack(element("music-status"));
+const hazardAction = element("hazard-action");
 
 const START_SPEED = 350;
 const MAX_SPEED = 640;
@@ -131,7 +135,10 @@ function returnToCamp() {
 }
 
 function setMode(mode, reason = "") {
-  if (mode !== "running") cancelSwipe();
+  if (mode !== "running") {
+    cancelSwipe();
+    hazardAction.hidden = true;
+  }
   state.mode = mode;
   stage.dataset.mode = mode;
   overlay.hidden = mode === "running" || mode === "dawn";
@@ -146,6 +153,7 @@ function setMode(mode, reason = "") {
   campChoice.hidden = !(atCamp || (mode === "over" && savedCamp));
   campChoice.textContent = atCamp ? "Start a new run" : "Return to last camp";
   audio.setRunning(mode === "running");
+  localMusic.setRunning(mode === "running" && musicMode.value === "local");
   if (mode === "running") {
     state.cue = "";
     state.bendCue = "";
@@ -315,6 +323,9 @@ function updatePrompt(trail) {
   } else state.bendCue = "";
   const event = segment.encounter;
   const warning = encounterCue(event, along);
+  const action = encounterActionLabel(event);
+  hazardAction.hidden = !action;
+  if (action && hazardAction.textContent !== action) hazardAction.textContent = action;
   if (warning) {
     if (event.tutorial === undefined) {
       const key = `dusk-run-lesson:${event.type}`;
@@ -572,14 +583,36 @@ bindAction("slide", slide, input => slideInputs.delete(input));
 bindAction("turn-left", () => steer(-1));
 bindAction("turn-right", () => steer(1));
 bindAction("trail-action", trailAction);
-soundButton.setAttribute("aria-pressed", String(audioEnabled));
+hazardAction.addEventListener("click", () => {
+  trailAction();
+  hazardAction.hidden = true;
+  canvas.focus({ preventScroll: true });
+});
+const effectsOption = element("audio-effects");
+effectsOption.checked = audioEnabled;
 audio.setEnabled(audioEnabled);
 soundButton.addEventListener("click", () => {
-  audioEnabled = !audioEnabled;
+  if (state.mode === "running") togglePause();
+  audioDialog.showModal();
+});
+effectsOption.addEventListener("change", () => {
+  audioEnabled = effectsOption.checked;
   audio.setEnabled(audioEnabled);
-  if (audioEnabled) audio.unlock();
-  soundButton.setAttribute("aria-pressed", String(audioEnabled));
   save("dusk-run-sound", audioEnabled ? "on" : "off");
+});
+musicMode.value = readSaved("dusk-run-music") === "off" ? "off" : "built-in";
+audio.setSoundtrack(musicMode.value);
+function updateSoundtrack() {
+  audio.setSoundtrack(musicMode.value);
+  if (musicMode.value !== "local") save("dusk-run-music", musicMode.value);
+}
+musicMode.addEventListener("change", updateSoundtrack);
+element("local-music").addEventListener("change", event => {
+  localMusic.setFiles(event.target.files);
+  const localOption = musicMode.querySelector('option[value="local"]');
+  localOption.disabled = !localMusic.files.length;
+  musicMode.value = localOption.disabled ? "built-in" : "local";
+  updateSoundtrack();
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && state.mode === "running") togglePause();

@@ -79,6 +79,10 @@ button:disabled { cursor: default; }
 .turn-prompt { position: absolute; top: 16px; left: 50%; z-index: 1; transform: translateX(-50%); display: grid; align-items: center; grid-template-columns: auto 1fr; column-gap: 9px; padding: 6px 13px 9px; min-width: 155px; color: #ffedc3; border: 1px solid #f8c79d65; border-radius: 8px; background: #292031ed; font-size: 11px; white-space: nowrap; pointer-events: none; }
 .turn-prompt > span { font-size: 23px; line-height: 1; }
 .turn-prompt[data-active="true"] { border-color: #ffe4a0; color: #2e2031; background: #ffcc7b; }
+.hazard-action { position: absolute; z-index: 2; left: 50%; bottom: 14px; transform: translateX(-50%); min-height: 52px; min-width: 132px; padding: 8px 20px; border: 2px solid #ffe1a4; border-radius: 10px; color: #2e201a; background: #ffc46f; font-size: 16px; font-weight: 800; touch-action: manipulation; box-shadow: 0 4px 20px #132027b8; }
+.audio-options { display: grid; gap: 10px; margin-top: 16px; }
+.audio-options select, .audio-options input[type="file"] { color: inherit; background: #28353d; border: 1px solid #546168; border-radius: 6px; min-height: 44px; padding: 8px; width: 100%; font: inherit; }
+.audio-options small { margin: 0; }
 .turn-prompt[data-sign="true"] { min-width: 0; display: block; padding: 6px 10px; }
 .turn-prompt[data-sign="true"] > span { font-size: 32px; }
 .camp-distance { position: absolute; right: 24px; bottom: 18px; z-index: 1; display: grid; gap: 4px; min-width: 96px; padding: 8px 11px; border: 1px solid #c5bea958; border-radius: 7px; color: #fde5bb; background: #172127e8; font: 700 10px Consolas, monospace; letter-spacing: .09em; pointer-events: none; }
