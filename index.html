@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#151a1e">
   <meta name="description" content="Dodge obstacles, collect coins, and slide down steep slopes in an endless 3D mountain runner.">
   <title>Dusk Run — Lost in the mountains</title>
@@ -17,6 +17,7 @@
   <script src="vendor/qrcode.js" defer></script>
   <script src="config.js" defer></script>
   <script src="community.js" defer></script>
+  <script src="touch-controls.js" defer></script>
   <script src="game.js" defer></script>
 </head>
 <body>
@@ -69,6 +70,7 @@
         </div>
       </section>
 
+      <p class="touch-hint">Swipe the trail to steer, jump, or slide. Tap Trail action for hazards.</p>
       <section class="controls" aria-label="Game controls">
         <button class="control" id="turn-left" type="button" aria-label="Move left or turn left"><span class="control-label"><strong>Left</strong><small>Change lane or take a corner</small></span><span class="keys" aria-hidden="true"><kbd>←</kbd><kbd>A</kbd></span></button>
         <button class="control" id="jump" type="button" aria-label="Jump"><span class="control-label"><strong>Jump</strong><small>Clear fallen logs</small></span><span class="keys" aria-hidden="true"><kbd>↑</kbd><kbd class="word-key">SPACE</kbd></span></button>

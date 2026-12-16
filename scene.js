@@ -24,7 +24,11 @@ function imageReady(image) {
 class DuskScene {
   constructor(canvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext("2d");
+    this.ctx = canvas.getContext("2d", { alpha: false });
+    this.touchDisplay = window.matchMedia("(any-pointer: coarse)");
+    this.frameAverage = 1 / 60;
+    this.lowDetail = false;
+    this.compact = false;
     this.cameraRig = new TrailCamera();
     this.hikerMotion = new HikerMotion();
     this.softMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -47,16 +51,32 @@ class DuskScene {
         this.materials[name] = tile;
       }
     });
+    this.pineImage.addEventListener("load", () => {
+      const tile = document.createElement("canvas");
+      tile.width = 146;
+      tile.height = 320;
+      tile.getContext("2d").drawImage(this.pineImage, ...SPRUCE_CROP, 0, 0, tile.width, tile.height);
+      this.compactPine = tile;
+    });
   }
 
   reset() {
     this.cameraRig.reset();
   }
 
+  sampleFrame(elapsed) {
+    if (!this.compact || elapsed <= 0 || elapsed > .15) return;
+    this.frameAverage += (elapsed - this.frameAverage) * .055;
+    if (this.frameAverage > .038) this.lowDetail = true;
+    else if (this.frameAverage < .024) this.lowDetail = false;
+  }
+
   draw(state, dt = 0) {
     const bounds = this.canvas.getBoundingClientRect();
     if (bounds.height < 1 || bounds.width < 1) return;
-    const density = Math.min(window.devicePixelRatio || 1, 1.7);
+    this.compact = this.touchDisplay.matches && bounds.width < 1100;
+    const resolution = !this.compact ? 1.7 : this.lowDetail ? .88 : 1.15;
+    const density = Math.min(window.devicePixelRatio || 1, resolution);
     const pixelWidth = Math.round(bounds.width * density);
     const pixelHeight = Math.round(bounds.height * density);
     if (this.canvas.width !== pixelWidth) this.canvas.width = pixelWidth;
@@ -71,10 +91,12 @@ class DuskScene {
     const wide = this.width >= 660;
     const staged = state.mode !== "running" && state.mode !== "dawn";
     const viewCenter = staged ? (wide ? .66 : .69) : .5;
-    const view = this.cameraRig.follow(state, dt, this.softMotion);
+    const view = this.cameraRig.follow(state, dt, this.softMotion, this.compact);
     const { yaw, pitch, roll } = view;
     this.eye = view.eye;
-    const baseFocal = Math.max(370, Math.min(481, 383 + (this.width - 440) * .128));
+    const baseFocal = this.compact && !wide
+      ? Math.max(238, Math.min(370, this.width * .77))
+      : Math.max(370, Math.min(481, 383 + (this.width - 440) * .128));
     this.camera = {
       x: view.x, z: view.z, y: view.y,
       sin: Math.sin(yaw), cos: Math.cos(yaw), pitchSin: Math.sin(pitch), pitchCos: Math.cos(pitch),
@@ -321,8 +343,11 @@ class DuskScene {
       } else {
         this.shape(surface.pixels, surface.color);
         const material = this.materials[surface.material];
-        if (material && surface.depth < 2350) {
-          this.ctx.globalAlpha = .87 - Math.max(0, surface.depth - 550) / 3050;
+        const textureLimit = !this.compact ? 2350 : this.lowDetail ? 650 : 1200;
+        if (material && surface.depth < textureLimit) {
+          // Fade to the base color before the cutoff to avoid visible texture pop-in.
+          const detail = this.compact ? 1 - easeBetween(textureLimit * .64, textureLimit, surface.depth) : 1;
+          this.ctx.globalAlpha = (.87 - Math.max(0, surface.depth - 550) / 3050) * detail;
           for (let index = 1; index < surface.pixels.length - 1; index += 1) {
             this.textureTriangle(material, surface.pixels[0], surface.pixels[index], surface.pixels[index + 1]);
           }
@@ -509,6 +534,7 @@ class DuskScene {
     const end = segment.length - 223;
     for (let at = segment.index === 0 ? -288 : 219; at < end; at += 139) {
       if (!this.isNearby(segment, at, progress)) continue;
+      if (this.compact && this.lowDetail && segment.start + at - progress > 1750) continue;
       const number = segment.index*31 + at;
       for (const side of [-1, 1]) {
         const half = trailHalf(segment, at);
@@ -545,7 +571,8 @@ class DuskScene {
 
   pine(frame, height, seed) {
     if (imageReady(this.pineImage)) {
-      this.billboard(frame, this.pineImage, SPRUCE_CROP, 0, height, {
+      const tile = this.compact && this.compactPine ? this.compactPine : null;
+      this.billboard(frame, tile || this.pineImage, tile ? [0, 0, tile.width, tile.height] : SPRUCE_CROP, 0, height, {
         flip: this.noise(seed, 17) > .5, stretch: .78 + this.noise(seed, 42) * .58, tilt: (this.noise(seed, 94) - .5) * .10
       });
       return;

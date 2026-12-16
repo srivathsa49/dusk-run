@@ -21,6 +21,9 @@ const MERGE_DISTANCE = 175;
 const SLOPE_NOTICE = 278;
 const slideInputs = new Set();
 const state = { mode: "ready", segments: [], current: 0 };
+const cancelSwipe = bindTrailSwipes(canvas, () => state.mode === "running", {
+  left: () => steer(-1), right: () => steer(1), jump, slide
+}, input => slideInputs.delete(input));
 let lastFrame = 0;
 let runnerName = readSaved("dusk-run-player") || "";
 let best = bestFor(runnerName);
@@ -128,6 +131,7 @@ function returnToCamp() {
 }
 
 function setMode(mode, reason = "") {
+  if (mode !== "running") cancelSwipe();
   state.mode = mode;
   stage.dataset.mode = mode;
   overlay.hidden = mode === "running" || mode === "dawn";
@@ -476,7 +480,9 @@ function update(dt) {
 
 function frame(now) {
   if (lastFrame && state.mode === "running") {
-    let remaining = Math.min((now - lastFrame) / 1000, .08);
+    const elapsed = (now - lastFrame) / 1000;
+    scene.sampleFrame(elapsed);
+    let remaining = Math.min(elapsed, .08);
     const cameraStep = remaining;
     while (remaining > 0 && state.mode === "running") {
       const step = Math.min(remaining, 1 / 120);
@@ -529,7 +535,7 @@ window.addEventListener("blur", () => slideInputs.clear());
 function bindAction(id, action, release) {
   const button = element(id);
   button.addEventListener("pointerdown", event => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || state.mode !== "running") return;
     event.preventDefault();
     button.setPointerCapture(event.pointerId);
     button.classList.add("active");
