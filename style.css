@@ -55,7 +55,9 @@ button:disabled { cursor: default; }
 .sound-button[aria-pressed="false"] .sound-wave::after { transform: rotate(-45deg); }
 
 .stage { position: relative; width: 100%; aspect-ratio: 1200 / 540; min-height: 385px; background: #333c48; isolation: isolate; }
-#scene { display: block; width: 100%; height: 100%; position: absolute; inset: 0; touch-action: none; }
+#scene { display: block; width: 100%; height: 100%; position: absolute; inset: 0; }
+.stage[data-mode="running"] #scene { touch-action: none; }
+.touch-hint { display: none; }
 .cover-art { display: none; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, #121921f5, #14191fc4 28%, #14191f12 64%), linear-gradient(0deg, #121921a3, transparent 45%), url("mountain-dusk.png") 54% 47% / cover no-repeat; }
 .stage[data-mode="ready"] .cover-art { display: block; }
 .camp-art { display: none; position: absolute; z-index: 0; inset: 0; overflow: hidden; pointer-events: none; }
@@ -190,6 +192,37 @@ kbd { display: grid; place-items: center; min-width: 24px; height: 24px; padding
   .control-label small, .keys .word-key:not(:only-child), .keys kbd:nth-child(2) { display: none; }
 }
 @media (max-width: 345px) { .stat:last-child { display: none; } }
+@media (any-pointer: coarse) and (max-width: 1099px) {
+  body { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); padding-bottom: env(safe-area-inset-bottom); }
+  .touch-hint { display: block; margin: 8px 2px; color: #dcc9b3; font-size: 12px; }
+  .controls { margin-top: 8px; }
+  .control { -webkit-tap-highlight-color: transparent; user-select: none; justify-content: center; min-height: 48px; text-align: center; }
+  .control .keys, .control-label small { display: none; }
+  .icon-button { width: 44px; height: 44px; }
+  #player-name { font-size: 16px; }
+  .play-button { min-height: 44px; }
+}
+@media (any-pointer: coarse) and (max-width: 550px) {
+  .site { width: calc(100% - 16px); }
+  .controls { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+  #turn-right { grid-row: auto; grid-column: auto; }
+  .action-control { grid-column: 1 / -1; }
+  .control { padding: 5px; }
+  .stage { min-height: 310px; height: clamp(310px, calc(100svh - 255px), 515px); }
+}
+@media (any-pointer: coarse) and (orientation: landscape) and (max-height: 520px) {
+  .site { width: min(880px, calc(100% - 16px)); }
+  .masthead { height: 45px; }
+  .game-bar { height: 49px; }
+  .stage { min-height: 205px; height: calc(100svh - 160px); }
+  .overlay { top: 8%; }
+  .overlay h1 { font-size: clamp(30px, 6vw, 42px); }
+  .overlay p { margin: 6px 0; font-size: 12px; }
+  .overlay .eyebrow { margin-bottom: 5px; }
+  .touch-hint { display: none; }
+  .controls { grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 5px 0; }
+  #turn-right, .action-control { grid-column: auto; grid-row: auto; }
+}
 @media (prefers-reduced-motion: reduce) {
   .stage[data-mode="camp"] .camp-glow::after { animation: none; }
   *, *::before, *::after { scroll-behavior: auto !important; }

@@ -12,6 +12,8 @@ An endless mountain runner with a chase camera that gradually moves into first p
 | E or **Trail action** | Brake for danger, retreat from a goat, climb a step, or resume when the trail clears |
 | Esc | Pause or resume |
 
+On touchscreens, swipe left or right on the trail to steer, up to jump, or down to slide. Hold your finger down after a downward swipe to keep sliding. Use **Trail action** to brake, climb, and resume. The on-screen buttons work as well.
+
 Select **Share game** to copy the public link or save its QR code. **Leaderboard** keeps every finished run, ranked by distance and then coins. Leave the nickname field blank to get a funny trail name for that run. Use the page buttons to see older and lower-ranked results.
 
 Each hazard explains itself the first time you encounter it on this browser. Later encounters use signs and sound, with room to brake before the goat or falling rocks. After each 10 km milestone, the next safe clearing becomes an overnight checkpoint. The HUD shows the distance to the next camp. At the tent and campfire, you can close the game and reopen it later on the same browser or select **Start next morning** to watch the sunrise and continue from the same clearing with your coins.

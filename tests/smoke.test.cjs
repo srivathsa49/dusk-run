@@ -7,10 +7,43 @@ const vm = require("node:vm");
 const qrCode = require("../vendor/qrcode.js");
 
 const context = vm.createContext({});
-for (const name of ["trail", "encounters", "checkpoints", "movement", "config", "community"]) {
+for (const name of ["trail", "encounters", "checkpoints", "movement", "config", "community", "touch-controls"]) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", `${name}.js`), "utf8"), context);
 }
 const evaluate = script => vm.runInContext(script, context);
+
+test("touch swipes fire once, ignore taps and diagonal noise, and release slides on cancellation", () => {
+  const handlers = {};
+  const canvas = { addEventListener: (name, action) => { handlers[name] = action; }, setPointerCapture() {} };
+  const actions = [];
+  const perform = Object.fromEntries(["left", "right", "jump", "slide"].map(key => [key, () => actions.push(key)]));
+  let running = false;
+  const bind = evaluate("bindTrailSwipes");
+  const reset = bind(canvas, () => running, perform, key => actions.push(key));
+  const touch = (name, x, y, id = 1, type = "touch") => handlers[name]({
+    pointerId: id, clientX: x, clientY: y, pointerType: type, isPrimary: id === 1
+  });
+  touch("pointerdown", 50, 50);
+  touch("pointerup", 100, 50);
+  assert.deepEqual(actions, []);
+  running = true;
+  touch("pointerdown", 50, 50);
+  touch("pointermove", 80, 80);
+  touch("pointermove", 100, 50, 2);
+  assert.deepEqual(actions, []);
+  touch("pointermove", 50, 84);
+  touch("pointermove", 50, 115);
+  touch("pointercancel", 50, 115);
+  touch("lostpointercapture", 50, 115);
+  assert.deepEqual(actions, ["slide", "trail-swipe"]);
+  touch("pointerdown", 60, 60);
+  touch("pointerup", 28, 62);
+  assert.deepEqual(actions.slice(-2), ["left", "trail-swipe"]);
+  touch("pointerdown", 60, 60);
+  reset();
+  touch("pointerup", 61, 25);
+  assert.ok(!actions.includes("jump"));
+});
 
 test("first-person camera looks toward either exit before the turn is queued", () => {
   for (const turn of [-1, 1]) {

@@ -70,7 +70,7 @@ class TrailCamera {
     this.view = null;
   }
 
-  follow(state, dt, softMotion) {
+  follow(state, dt, softMotion, touchDisplay = false) {
     const progress = state.progress;
     const lateral = state.lateral;
     const body = trailPose(state, progress, lateral);
@@ -108,7 +108,7 @@ class TrailCamera {
     const curve = look.angle - body.angle;
     const twist = Math.max(-1, Math.min(1, curve * 2.55));
     const side = Math.max(-1, Math.min(1, state.lateralVelocity / 850));
-    const roll = (twist * .088 + side * .053 + segment.turn * preview * .036) * (softMotion ? .18 : 1);
+    const roll = (twist * .088 + side * .053 + segment.turn * preview * .036) * (softMotion ? .18 : touchDisplay ? .65 : 1);
     const target = { x: behind.x, y: height, z: behind.z, yaw: bearing, pitch, roll, eye, preview };
     if (!this.view) {
       this.view = target;
