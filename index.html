@@ -41,7 +41,7 @@
           </div>
           <div class="game-options">
             <button id="pause" class="icon-button pause-button" type="button" aria-label="Pause game" title="Pause (Esc)" disabled><span aria-hidden="true">Ⅱ</span></button>
-            <button id="sound" class="icon-button sound-button" type="button" aria-label="Game audio" aria-pressed="true" title="Toggle music and sound"><span class="speaker" aria-hidden="true"></span><span class="sound-wave" aria-hidden="true"></span></button>
+            <button id="sound" class="icon-button sound-button" type="button" aria-label="Audio settings" aria-haspopup="dialog" title="Audio settings"><span class="speaker" aria-hidden="true"></span><span class="sound-wave" aria-hidden="true"></span></button>
           </div>
         </div>
 
@@ -66,11 +66,12 @@
             </form>
             <small id="leaderboard-notice" hidden>Finished runs appear under your trail nickname.</small>
           </div>
+          <button id="hazard-action" class="hazard-action" type="button" hidden></button>
           <div id="announcement" class="sr-only" role="status"></div>
         </div>
       </section>
 
-      <p class="touch-hint">Swipe the trail to steer, jump, or slide. Tap Trail action for hazards.</p>
+      <p class="touch-hint">Swipe to steer, jump, or slide. Tap <strong>Brake</strong> when danger appears.</p>
       <section class="controls" aria-label="Game controls">
         <button class="control" id="turn-left" type="button" aria-label="Move left or turn left"><span class="control-label"><strong>Left</strong><small>Change lane or take a corner</small></span><span class="keys" aria-hidden="true"><kbd>←</kbd><kbd>A</kbd></span></button>
         <button class="control" id="jump" type="button" aria-label="Jump"><span class="control-label"><strong>Jump</strong><small>Clear fallen logs</small></span><span class="keys" aria-hidden="true"><kbd>↑</kbd><kbd class="word-key">SPACE</kbd></span></button>
@@ -80,6 +81,23 @@
       </section>
     </main>
   </div>
+  <dialog id="audio-dialog" class="game-dialog" aria-labelledby="audio-title">
+    <form method="dialog"><button class="dialog-close" aria-label="Close audio settings">×</button></form>
+    <h2 id="audio-title">Audio settings</h2>
+    <div class="audio-options">
+      <label><input id="audio-effects" type="checkbox" checked> Mountain ambience and hazard sounds</label>
+      <label for="music-mode">Background music</label>
+      <select id="music-mode">
+        <option value="built-in">Dusk Run soundtrack</option>
+        <option value="local" disabled>Music from this device</option>
+        <option value="off">Off</option>
+      </select>
+      <label for="local-music">Choose audio files</label>
+      <input id="local-music" type="file" accept="audio/*,.mp3,.m4a,.ogg,.wav,.flac" multiple>
+      <small>Files stay on your device. Your playlist plays while you run.</small>
+      <small id="music-status" role="status"></small>
+    </div>
+  </dialog>
   <dialog id="share-dialog" class="game-dialog" aria-labelledby="share-title">
     <form method="dialog"><button class="dialog-close" aria-label="Close sharing">×</button></form>
     <h2 id="share-title">Share Dusk Run</h2>

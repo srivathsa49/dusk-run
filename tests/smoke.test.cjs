@@ -12,6 +12,52 @@ for (const name of ["trail", "encounters", "checkpoints", "movement", "config", 
 }
 const evaluate = script => vm.runInContext(script, context);
 
+test("the touch hazard button offers only actions that are ready", () => {
+  const labels = evaluate(`(() => {
+    const event = createEncounter(4);
+    const labels = [encounterActionLabel(event)];
+    event.warned = true;
+    labels.push(encounterActionLabel(event));
+    actOnEncounter(event, 200);
+    labels.push(encounterActionLabel(event));
+    updateEncounter(event, 270, 0, .01, () => {});
+    labels.push(encounterActionLabel(event));
+    actOnEncounter(event, 270);
+    labels.push(encounterActionLabel(event));
+    event.phase = "resume";
+    labels.push(encounterActionLabel(event));
+    return labels;
+  })()`);
+  assert.deepEqual(Array.from(labels), ["", "Brake", "", "Back away", "", "Keep running"]);
+});
+
+test("local music follows run state and advances a playlist without sending files", () => {
+  const revoked = [];
+  class FakeAudio {
+    handlers = {};
+    paused = true;
+    addEventListener(type, handler) { this.handlers[type] = handler; }
+    play() { this.paused = false; return Promise.resolve(); }
+    pause() { this.paused = true; }
+    removeAttribute() { this.src = ""; }
+  }
+  const harness = vm.createContext({
+    Audio: FakeAudio,
+    URL: { createObjectURL: file => `blob:${file.name}`, revokeObjectURL: url => revoked.push(url) }
+  });
+  const local = vm.runInContext(fs.readFileSync(path.join(__dirname, "../audio.js"), "utf8") + "\nnew LocalSoundtrack({})", harness);
+  local.setFiles([{name:"first.mp3"}, {name:"second.mp3"}]);
+  assert.equal(local.player.src, "blob:first.mp3");
+  assert.equal(local.player.paused, true);
+  local.setRunning(true);
+  local.player.handlers.ended();
+  assert.equal(local.player.src, "blob:second.mp3");
+  assert.equal(local.player.paused, false);
+  assert.deepEqual(revoked, ["blob:first.mp3"]);
+  local.setRunning(false);
+  assert.equal(local.player.paused, true);
+});
+
 test("touch swipes fire once, ignore taps and diagonal noise, and release slides on cancellation", () => {
   const handlers = {};
   const canvas = { addEventListener: (name, action) => { handlers[name] = action; }, setPointerCapture() {} };

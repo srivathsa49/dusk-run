@@ -7,9 +7,15 @@ class DuskAudio {
   music = null;
   nextBeat = 0;
   beat = 0;
+  soundtrack = "built-in";
+
+  setSoundtrack(mode) {
+    this.soundtrack = mode;
+    if (this.music && mode === "built-in") this.nextBeat = this.context.currentTime + .08;
+  }
 
   unlock() {
-    if (!this.enabled || !window.AudioContext) return;
+    if (!window.AudioContext) return;
     if (!this.context) {
       this.context = new AudioContext();
       this.master = this.context.createGain();
@@ -24,17 +30,15 @@ class DuskAudio {
 
   setEnabled(enabled) {
     this.enabled = enabled;
-    if (!this.context) return;
-    const now = this.context.currentTime;
-    this.master.gain.setTargetAtTime(enabled ? .6 : 0, now, .035);
-    if (!enabled) this.stopMusic();
-    else if (this.running && !this.music) this.beginMusic();
+    if (this.windLevel && !enabled) {
+      this.windLevel.gain.setTargetAtTime(0, this.context.currentTime, .035);
+    }
   }
 
   setRunning(running) {
     this.running = running;
     if (!running) this.stopMusic();
-    else if (this.enabled && this.context && !this.music) this.beginMusic();
+    else if (this.context && !this.music) this.beginMusic();
   }
 
   beginMusic() {
@@ -49,7 +53,7 @@ class DuskAudio {
     this.wind.buffer = this.windBuffer;
     this.wind.loop = true;
     this.windLevel = this.context.createGain();
-    this.windLevel.gain.value = .43;
+    this.windLevel.gain.value = this.enabled ? .43 : 0;
     this.windPan = this.context.createStereoPanner();
     this.wind.connect(this.windPan).connect(this.windLevel).connect(this.music);
     this.nextGust = now;
@@ -119,10 +123,11 @@ class DuskAudio {
     if (now >= this.nextGust) {
       const exposed = ["ledge", "climb", "slope"].includes(terrain) ? .23 : .08;
       const gust = .14 * (1 + Math.sin(now * 1.03) * Math.cos(now * .28));
-      this.windLevel.gain.setTargetAtTime(.36 + exposed + speed / 2600 + gust, now, .25);
+      this.windLevel.gain.setTargetAtTime(this.enabled ? .36 + exposed + speed / 2600 + gust : 0, now, .25);
       this.windPan.pan.setTargetAtTime(Math.sin(now * .52) * .52, now, .4);
       this.nextGust = now + .15;
     }
+    if (this.soundtrack !== "built-in") return;
     const phrase = [294, 0, 311, 349, 0, 220, 0, 0, 294, 0, 262, 220, 233, 0, 196, 0,
       294, 311, 0, 440, 349, 0, 311, 0, 277, 0, 233, 196, 0, 220, 0, 0];
     const chords = [[73.42, 110, 146.83], [77.78, 116.54, 155.56], [65.41, 98, 130.81], [69.30, 110, 138.59]];
@@ -187,5 +192,55 @@ class DuskAudio {
       crash: [105, 29, .37, .15, "triangle"]
     };
     this.voice(this.master, this.context.currentTime, ...effects[kind]);
+  }
+}
+
+class LocalSoundtrack {
+  constructor(status) {
+    this.player = new Audio();
+    this.player.preload = "metadata";
+    this.player.volume = .28;
+    this.status = status;
+    this.files = [];
+    this.index = 0;
+    this.running = false;
+    this.source = null;
+    this.player.addEventListener("ended", () => {
+      this.index = (this.index + 1) % this.files.length;
+      this.load();
+      this.setRunning(this.running);
+    });
+    this.player.addEventListener("error", () => {
+      if (this.source) this.status.textContent = "This track could not play. Try an MP3 or another audio file.";
+    });
+  }
+
+  setFiles(files) {
+    this.files = Array.from(files);
+    this.index = 0;
+    this.load();
+  }
+
+  load() {
+    this.player.pause();
+    if (this.source) URL.revokeObjectURL(this.source);
+    const file = this.files[this.index];
+    this.source = file ? URL.createObjectURL(file) : null;
+    if (this.source) this.player.src = this.source;
+    else this.player.removeAttribute("src");
+    this.status.textContent = file ? `${this.index + 1} of ${this.files.length} · ${file.name}` : "";
+  }
+
+  setRunning(running) {
+    this.running = running;
+    if (!running || !this.source) {
+      this.player.pause();
+      return;
+    }
+    this.player.play().catch(error => {
+      if (this.running && error.name !== "AbortError") {
+        this.status.textContent = "This track could not play. Try an MP3 or another audio file.";
+      }
+    });
   }
 }

@@ -12,7 +12,9 @@ An endless mountain runner with a chase camera that gradually moves into first p
 | E or **Trail action** | Brake for danger, retreat from a goat, climb a step, or resume when the trail clears |
 | Esc | Pause or resume |
 
-On touchscreens, swipe left or right on the trail to steer, up to jump, or down to slide. Hold your finger down after a downward swipe to keep sliding. Use **Trail action** to brake, climb, and resume. The on-screen buttons work as well.
+On touchscreens, swipe left or right on the trail to steer, up to jump, or down to slide. Hold your finger down after a downward swipe to keep sliding. Tap **Brake** when danger appears, then follow the on-screen **Back away**, **Climb**, or **Keep running** button when it appears. **Trail action** below the game does the same thing.
+
+Open **Audio settings** from the speaker button to toggle mountain sounds and choose the built-in music, music from your device, or no background music. Selected audio files stay on your device and play in order during the run. Select them again after reloading.
 
 Select **Share game** to copy the public link or save its QR code. **Leaderboard** keeps every finished run, ranked by distance and then coins. Leave the nickname field blank to get a funny trail name for that run. Use the page buttons to see older and lower-ranked results.
 

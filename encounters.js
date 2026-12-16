@@ -27,6 +27,15 @@ function encounterCue(event, along) {
     : event.phase === "climbing" ? "CLIMBING" : "ROCK SCRAMBLE AHEAD", active: event.phase === "waiting" };
 }
 
+function encounterActionLabel(event) {
+  if (!event || !event.warned) return "";
+  if (event.phase === "resume") return "Keep running";
+  if (event.phase === "ahead" && event.type !== "climb") return "Brake";
+  if (event.phase === "waiting" && event.type === "goat") return "Back away";
+  if (event.phase === "waiting" && event.type === "climb") return "Climb";
+  return "";
+}
+
 function actOnEncounter(event, along) {
   if (!event) return;
   if (event.phase === "resume") {
