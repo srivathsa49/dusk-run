@@ -71,7 +71,7 @@
         </div>
       </section>
 
-      <p class="touch-hint">Swipe to steer, jump, or slide. Tap <strong>Brake</strong> when danger appears.</p>
+      <p class="touch-hint">Swipe to move. Tap the trail to brake for danger, then swipe down to back away from a goat.</p>
       <section class="controls" aria-label="Game controls">
         <button class="control" id="turn-left" type="button" aria-label="Move left or turn left"><span class="control-label"><strong>Left</strong><small>Change lane or take a corner</small></span><span class="keys" aria-hidden="true"><kbd>←</kbd><kbd>A</kbd></span></button>
         <button class="control" id="jump" type="button" aria-label="Jump"><span class="control-label"><strong>Jump</strong><small>Clear fallen logs</small></span><span class="keys" aria-hidden="true"><kbd>↑</kbd><kbd class="word-key">SPACE</kbd></span></button>
@@ -110,6 +110,7 @@
     <form method="dialog"><button class="dialog-close" aria-label="Close leaderboard">×</button></form>
     <h2 id="leaderboard-title">Leaderboard</h2>
     <p id="leaderboard-scope"></p>
+    <button id="score-scope-toggle" type="button" hidden>My device</button>
     <ol id="leaderboard-list"></ol>
     <p id="leaderboard-empty" hidden>Finish a run to set the first score.</p>
     <div class="leaderboard-pages" aria-label="Leaderboard pages">

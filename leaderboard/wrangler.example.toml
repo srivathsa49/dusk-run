@@ -9,3 +9,11 @@ GAME_ORIGIN = "https://srivathsa49.github.io"
 binding = "DB"
 database_name = "dusk-run-scores"
 database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+[[ratelimits]]
+name = "REQUEST_LIMIT"
+namespace_id = "632709"
+simple = { limit = 36, period = 60 }
+
+[triggers]
+crons = ["41 3 * * *"]

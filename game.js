@@ -26,9 +26,17 @@ const SLOPE_NOTICE = 278;
 const slideInputs = new Set();
 const state = { mode: "ready", segments: [], current: 0 };
 const cancelSwipe = bindTrailSwipes(canvas, () => state.mode === "running", {
-  left: () => steer(-1), right: () => steer(1), jump, slide
+  left: () => steer(-1), right: () => steer(1), jump,
+  slide: input => {
+    if (encounterActionLabel(currentTrail().segment.encounter) === "Back away") trailAction();
+    else slide(input);
+  },
+  tap: () => {
+    if (encounterActionLabel(currentTrail().segment.encounter) === "Brake") trailAction();
+  }
 }, input => slideInputs.delete(input));
 let lastFrame = 0;
+let pendingRankedTicket = null;
 let runnerName = readSaved("dusk-run-player") || "";
 let best = bestFor(runnerName);
 let audioEnabled = readSaved("dusk-run-sound") !== "off";
@@ -91,7 +99,7 @@ function resetRun() {
     armed: false, cue: "", flash: 0, turnBuffer: 0,
     lane: 0, lateral: 0, lateralVelocity: 0, slope: null, kind: "", footstep: 0,
     gait: 0, crouch: 0, impact: 0, jumpAge: 0, encounterMotion: "", reversing: false, bendCue: "",
-    nextCamp: CAMP_INTERVAL, dayStart: 0, campSite: null, dawnElapsed: 0
+    nextCamp: CAMP_INTERVAL, dayStart: 0, campSite: null, dawnElapsed: 0, rankedTicket: null
   });
   scene.reset();
   slideInputs.clear();
@@ -123,6 +131,9 @@ function returnToCamp() {
   if (!savedCamp) return;
   // Keep the saved route independent of later coin pickups and encounters.
   Object.assign(state, JSON.parse(JSON.stringify(savedCamp.run)));
+  pendingRankedTicket = null;
+  // A failed expedition already used its ranking ticket. Restoring it is a practice continuation.
+  if (savedCamp.attemptEnded) state.rankedTicket = null;
   runnerName = savedCamp.name;
   nameInput.value = savedCamp.nickname ?? runnerName;
   best = bestFor(runnerName);
@@ -202,6 +213,11 @@ function play() {
   save("dusk-run-player", nickname);
   displayName();
   resetRun();
+  const newRoute = state.segments;
+  pendingRankedTicket = startRankedRun();
+  pendingRankedTicket.then(ticket => {
+    if (state.segments === newRoute && state.mode !== "over") state.rankedTicket = ticket;
+  });
   setMode("running");
   audio.effect("start");
 }
@@ -286,7 +302,12 @@ function finish(reason) {
     setScore("best", best);
     save(bestKey(runnerName), best);
   }
-  recordRun(runnerName, state.distance, state.coins);
+  recordRun(runnerName, state.distance, state.coins, state.rankedTicket, pendingRankedTicket);
+  pendingRankedTicket = null;
+  if (savedCamp) {
+    savedCamp.attemptEnded = true;
+    save(CHECKPOINT_KEY, JSON.stringify(savedCamp));
+  }
   slideInputs.clear();
   setMode("over", reason);
   audio.effect("crash");

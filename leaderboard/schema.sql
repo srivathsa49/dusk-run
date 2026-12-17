@@ -17,5 +17,12 @@ CREATE TABLE IF NOT EXISTS runs (
 
 CREATE INDEX IF NOT EXISTS runs_ranking ON runs (distance DESC, coins DESC, created, id);
 
+CREATE TABLE IF NOT EXISTS run_starts (
+  id TEXT PRIMARY KEY,
+  started INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS run_starts_expiry ON run_starts (started);
+
 INSERT OR IGNORE INTO runs (id, name, distance, coins, created)
 SELECT 'legacy:' || handle, name, distance, coins, 0 FROM scores;

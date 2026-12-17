@@ -14,11 +14,12 @@ function bindTrailSwipes(canvas, isRunning, perform, release) {
   let swipe = null;
   canvas.addEventListener("pointerdown", event => {
     if (event.pointerType === "mouse" || !event.isPrimary || swipe || !isRunning()) return;
-    swipe = { id: event.pointerId, x: event.clientX, y: event.clientY, fired: false };
+    swipe = { id: event.pointerId, x: event.clientX, y: event.clientY, started: event.timeStamp, fired: false, moved: false };
     canvas.setPointerCapture(event.pointerId);
   });
   function move(event) {
     if (swipe?.id !== event.pointerId || swipe.fired || !isRunning()) return;
+    if (Math.hypot(event.clientX - swipe.x, event.clientY - swipe.y) >= 12) swipe.moved = true;
     const direction = swipeDirection(event.clientX - swipe.x, event.clientY - swipe.y);
     if (!direction) return;
     swipe.fired = true;
@@ -30,7 +31,13 @@ function bindTrailSwipes(canvas, isRunning, perform, release) {
     release(input);
   }
   canvas.addEventListener("pointermove", move);
-  canvas.addEventListener("pointerup", event => { move(event); cancel(event); });
+  canvas.addEventListener("pointerup", event => {
+    move(event);
+    if (swipe?.id === event.pointerId && !swipe.moved && event.timeStamp - swipe.started < 450 && isRunning()) {
+      perform.tap?.(input);
+    }
+    cancel(event);
+  });
   canvas.addEventListener("pointercancel", cancel);
   canvas.addEventListener("lostpointercapture", cancel);
   return () => {

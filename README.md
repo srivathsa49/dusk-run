@@ -12,7 +12,7 @@ An endless mountain runner with a chase camera that gradually moves into first p
 | E or **Trail action** | Brake for danger, retreat from a goat, climb a step, or resume when the trail clears |
 | Esc | Pause or resume |
 
-On touchscreens, swipe left or right on the trail to steer, up to jump, or down to slide. Hold your finger down after a downward swipe to keep sliding. Tap **Brake** when danger appears, then follow the on-screen **Back away**, **Climb**, or **Keep running** button when it appears. **Trail action** below the game does the same thing.
+On touchscreens, swipe left or right to steer, up to jump, or down to slide. Hold your finger down after a downward swipe to keep sliding. When danger appears, tap the trail or **Brake**. After stopping for a goat, swipe down or tap **Back away**. Use **Climb** or **Keep running** when those buttons appear. **Trail action** below the game does the same thing.
 
 Open **Audio settings** from the speaker button to toggle mountain sounds and choose the built-in music, music from your device, or no background music. Selected audio files stay on your device and play in order during the run. Select them again after reloading.
 
@@ -51,7 +51,7 @@ GitHub Pages hosts the static game. To let players compare scores across devices
 3. Run `npx wrangler d1 execute dusk-run-scores --remote --file schema.sql`, then `npx wrangler deploy`.
 4. Set `leaderboardApi` in `config.js` to your Worker’s HTTPS URL followed by `/scores`, then push to `main`.
 
-With a live Worker URL configured, completed runs sync automatically and the public board shows each run’s nickname, distance, and coins. The browser saves runs locally during outages and retries when the player reopens the leaderboard or finishes another run. Scores are client-reported and display names are public aliases. The migration keeps previously saved best scores. Older discarded runs cannot be recovered.
+With a live Worker URL configured, the public board shows each ranked run’s nickname, distance, and coins. A run needs a server-issued ticket at its start. The Worker accepts a ticket once, rejects scores that exceed the game’s allowed pace, and rate-limits submissions. These checks reduce abuse. The game still reports scores from the browser. Older, offline, and practice runs remain available under **My device**.
 
 [Cloudflare D1 setup](https://developers.cloudflare.com/d1/get-started/)
 
