@@ -6,6 +6,8 @@ const SCORE_PAGE_SIZE = 15;
 let savedInMemory = [];
 let scorePage = 0;
 let activeSync = null;
+let deviceHistory = false;
+let scoreRequest = 0;
 
 function readRows(key) {
   try {
@@ -65,9 +67,31 @@ function rankScores(rows) {
   return rows.sort((a, b) => b.distance - a.distance || b.coins - a.coins || a.ended - b.ended || a.id.localeCompare(b.id));
 }
 
-function recordRun(name, distance, coins) {
-  const score = { id: runId(), name: cleanTrailName(name) || randomTrailName(), distance, coins, ended: Date.now(), synced: false };
+async function startRankedRun() {
+  if (!DUSK_CONFIG.leaderboardApi || location.protocol !== "https:") return null;
+  try {
+    const url = new URL(DUSK_CONFIG.leaderboardApi);
+    url.pathname = url.pathname.replace(/\/$/, "") + "/start";
+    const response = await fetch(url, { method: "POST", signal: AbortSignal.timeout(5000) });
+    if (!response.ok) return null;
+    const { ticket } = await response.json();
+    return typeof ticket === "string" ? ticket : null;
+  } catch {
+    return null;
+  }
+}
+
+function recordRun(name, distance, coins, ticket = null, pendingTicket = null) {
+  const score = { id: runId(), name: cleanTrailName(name) || randomTrailName(), distance, coins, ticket, ended: Date.now(), synced: false };
   persistScores([...localScores(), score]);
+  if (pendingTicket && !ticket) {
+    pendingTicket.then(assigned => {
+      if (!assigned) return;
+      persistScores(localScores().map(row => row.id === score.id ? { ...row, ticket: assigned } : row));
+      syncScores().catch(() => {});
+    });
+    return;
+  }
   if (DUSK_CONFIG.leaderboardApi) syncScores().catch(() => {});
 }
 
@@ -75,15 +99,19 @@ function syncScores() {
   if (!activeSync) {
     activeSync = (async () => {
       for (;;) {
-        const pending = localScores().filter(row => !row.synced).slice(0, 20);
+        const pending = localScores().filter(row => row.ticket && !row.synced && !row.rejected).slice(0, 20);
         if (!pending.length) return;
         const response = await fetch(DUSK_CONFIG.leaderboardApi, {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ runs: pending }), signal: AbortSignal.timeout(6000)
         });
         if (!response.ok) throw new Error("Could not sync leaderboard");
+        const { accepted } = await response.json();
+        if (!Array.isArray(accepted)) throw new Error("Unexpected leaderboard response");
+        const confirmed = new Set(accepted);
         const delivered = new Set(pending.map(row => row.id));
-        persistScores(localScores().map(row => delivered.has(row.id) ? { ...row, synced: true } : row));
+        persistScores(localScores().map(row => delivered.has(row.id)
+          ? { ...row, synced: confirmed.has(row.id), rejected: !confirmed.has(row.id) } : row));
       }
     })().finally(() => { activeSync = null; });
   }
@@ -139,13 +167,14 @@ function renderScores(rows, offset, total) {
 async function showScores() {
   const scope = document.getElementById("leaderboard-scope");
   const status = document.getElementById("leaderboard-status");
+  const request = ++scoreRequest;
   const page = scorePage;
   const offset = page * SCORE_PAGE_SIZE;
   status.textContent = "";
   scope.textContent = "All finished runs on this browser.";
   const rows = rankScores(localScores());
   renderScores(rows.slice(offset, offset + SCORE_PAGE_SIZE), offset, rows.length);
-  if (!DUSK_CONFIG.leaderboardApi) return;
+  if (!DUSK_CONFIG.leaderboardApi || deviceHistory) return;
   try {
     let queued = false;
     try { await syncScores(); } catch { queued = true; }
@@ -154,12 +183,15 @@ async function showScores() {
     const result = await fetch(url, { signal: AbortSignal.timeout(5000) });
     if (!result.ok) throw new Error("Leaderboard request failed");
     const { runs, total } = await result.json();
-    if (scorePage !== page || !Array.isArray(runs) || !Number.isInteger(total)) return;
+    if (scoreRequest !== request || !Array.isArray(runs) || !Number.isInteger(total)) return;
     renderScores(runs, offset, total);
     scope.textContent = "All finished runs from the Dusk Run community.";
     if (queued) status.textContent = "Some runs from this browser are waiting to sync.";
+    else if (rows.some(row => !row.ticket || row.rejected)) {
+      status.textContent = "Runs started offline or before the shared board opened are saved on this browser.";
+    }
   } catch {
-    status.textContent = "Community scores are unavailable. Showing this browser’s scores.";
+    if (scoreRequest === request) status.textContent = "Community scores are unavailable. Showing this browser’s scores.";
   }
 }
 
@@ -174,7 +206,22 @@ function initCommunity(onOpen) {
   link.textContent = url;
   drawShareCode(qr, url);
   document.getElementById("open-share").onclick = () => { onOpen(); shareStatus.textContent = ""; share.showModal(); };
-  document.getElementById("open-leaderboard").onclick = () => { onOpen(); scorePage = 0; board.showModal(); showScores(); };
+  const scopeToggle = document.getElementById("score-scope-toggle");
+  scopeToggle.hidden = !DUSK_CONFIG.leaderboardApi;
+  scopeToggle.onclick = () => {
+    deviceHistory = !deviceHistory;
+    scopeToggle.textContent = deviceHistory ? "Community board" : "My device";
+    scorePage = 0;
+    showScores();
+  };
+  document.getElementById("open-leaderboard").onclick = () => {
+    onOpen();
+    deviceHistory = false;
+    scopeToggle.textContent = "My device";
+    scorePage = 0;
+    board.showModal();
+    showScores();
+  };
   document.getElementById("scores-previous").onclick = () => { if (scorePage > 0) scorePage -= 1; showScores(); };
   document.getElementById("scores-next").onclick = () => { scorePage += 1; showScores(); };
   document.getElementById("copy-link").onclick = async () => {

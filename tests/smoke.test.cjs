@@ -58,16 +58,17 @@ test("local music follows run state and advances a playlist without sending file
   assert.equal(local.player.paused, true);
 });
 
-test("touch swipes fire once, ignore taps and diagonal noise, and release slides on cancellation", () => {
+test("touch swipes fire once, short taps fire separately, and cancellation releases slides", () => {
   const handlers = {};
   const canvas = { addEventListener: (name, action) => { handlers[name] = action; }, setPointerCapture() {} };
   const actions = [];
-  const perform = Object.fromEntries(["left", "right", "jump", "slide"].map(key => [key, () => actions.push(key)]));
+  const perform = Object.fromEntries(["left", "right", "jump", "slide", "tap"].map(key => [key, () => actions.push(key)]));
   let running = false;
   const bind = evaluate("bindTrailSwipes");
   const reset = bind(canvas, () => running, perform, key => actions.push(key));
+  let timeStamp = 0;
   const touch = (name, x, y, id = 1, type = "touch") => handlers[name]({
-    pointerId: id, clientX: x, clientY: y, pointerType: type, isPrimary: id === 1
+    pointerId: id, clientX: x, clientY: y, pointerType: type, isPrimary: id === 1, timeStamp: timeStamp += 50
   });
   touch("pointerdown", 50, 50);
   touch("pointerup", 100, 50);
@@ -89,6 +90,9 @@ test("touch swipes fire once, ignore taps and diagonal noise, and release slides
   reset();
   touch("pointerup", 61, 25);
   assert.ok(!actions.includes("jump"));
+  touch("pointerdown", 60, 60);
+  touch("pointerup", 62, 59);
+  assert.deepEqual(actions.slice(-2), ["tap", "trail-swipe"]);
 });
 
 test("first-person camera looks toward either exit before the turn is queued", () => {
@@ -196,8 +200,11 @@ test("shared leaderboard pages all runs and retries keep one copy", async () => 
     db.exec(fs.readFileSync(path.join(__dirname, "../leaderboard/schema.sql"), "utf8"));
     const env = {
       GAME_ORIGIN: "https://srivathsa49.github.io",
+      REQUEST_LIMIT: { limit: async () => ({ success: true }) },
       DB: {
-        prepare: query => ({ query, args: [], bind(...args) { return { query, args }; } }),
+        prepare: query => ({ query, args: [], bind(...args) {
+          return { query, args, run: async () => db.prepare(query).run(...args) };
+        } }),
         batch: async statements => statements.map(({ query, args }) => {
           const statement = db.prepare(query);
           return query.startsWith("SELECT") ? { results: statement.all(...args) } : statement.run(...args);
@@ -207,18 +214,32 @@ test("shared leaderboard pages all runs and retries keep one copy", async () => 
     const endpoint = "https://leaderboard.example/scores";
     const runs = Array.from({ length: 17 }, (_, index) => ({
       id: `f0000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+      ticket: `b0000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
       name: "Wobbly Marmot 34", distance: index * 7, coins: index
     }));
-    const submit = () => new Request(endpoint, {
-      method: "POST", headers: { "Content-Type": "application/json", Origin: env.GAME_ORIGIN },
-      body: JSON.stringify({ runs })
+    const start = await worker.fetch(new Request(endpoint + "/start", { method: "POST", headers: { Origin: env.GAME_ORIGIN } }), env);
+    assert.equal(start.status, 201);
+    assert.match((await start.json()).ticket, /^[0-9a-f-]{36}$/);
+    const forceStart = db.prepare("INSERT INTO run_starts VALUES (?, ?)");
+    for (const run of runs) forceStart.run(run.ticket, Date.now() - 16000);
+    const submit = (scores = runs, origin = env.GAME_ORIGIN) => new Request(endpoint, {
+      method: "POST", headers: { "Content-Type": "application/json", Origin: origin },
+      body: JSON.stringify({ runs: scores })
     });
-    assert.equal((await worker.fetch(submit(), env)).status, 200);
-    assert.equal((await worker.fetch(submit(), env)).status, 200);
+    assert.equal((await worker.fetch(submit(runs, "https://example.com"), env)).status, 403);
+    assert.equal((await (await worker.fetch(submit(), env)).json()).accepted.length, 17);
+    assert.equal((await (await worker.fetch(submit(), env)).json()).accepted.length, 17);
+    assert.deepEqual((await (await worker.fetch(submit([{...runs[0], distance: 15000}]), env)).json()).accepted, []);
+    const tooRecent = (await (await worker.fetch(new Request(endpoint + "/start", {
+      method: "POST", headers: { Origin: env.GAME_ORIGIN }
+    }), env)).json()).ticket;
+    assert.deepEqual((await (await worker.fetch(submit([{...runs[0], ticket: tooRecent, distance: 600}]), env)).json()).accepted, []);
+    assert.equal((await worker.fetch(submit(), { ...env, REQUEST_LIMIT: { limit: async () => ({ success: false }) } })).status, 429);
     const first = await (await worker.fetch(new Request(endpoint), env)).json();
     const second = await (await worker.fetch(new Request(endpoint + "?offset=15"), env)).json();
     assert.equal(first.total, 17);
     assert.equal(first.runs[0].distance, 112);
+    assert.equal(first.runs[0].id, undefined);
     assert.equal(first.runs.length, 15);
     assert.equal(second.runs.length, 2);
     assert.equal(second.runs[1].distance, 0);
