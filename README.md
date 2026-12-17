@@ -42,9 +42,9 @@ Open a pull request into `main` on GitHub. Review and merge it to publish the up
 
 [GitHub Pages source settings](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) · [GitHub CLI authentication](https://docs.github.com/en/github-cli/github-cli/authenticating-with-github-cli)
 
-## Optional shared leaderboard
+## Shared leaderboard
 
-GitHub Pages hosts the static game. To let players compare scores across devices, deploy the included Cloudflare Worker and D1 database.
+The public game uses a shared leaderboard on Cloudflare Workers Free and D1. Browser history remains available through **My device**. To configure a separate board for a fork, deploy the included Worker and D1 database on a Workers Free account.
 
 1. In `leaderboard/`, run `npx wrangler login` and `npx wrangler d1 create dusk-run-scores`.
 2. Copy `wrangler.example.toml` to `wrangler.toml` and replace the database ID. Set `GAME_ORIGIN` to the site origin without its repository path or a trailing slash.

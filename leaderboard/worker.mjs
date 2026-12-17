@@ -5,6 +5,23 @@ const MAX_METERS_PER_SECOND = 13;
 const ID_PATTERN = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const ranking = "ORDER BY distance DESC, coins DESC, created ASC, id ASC";
 
+async function hasBody(request) {
+  if (!request.body) return false;
+  const reader = request.body.getReader();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return false;
+      if (value.byteLength) {
+        await reader.cancel();
+        return true;
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 async function readScores(request) {
   if (!request.body || !request.headers.get("Content-Type")?.toLowerCase().startsWith("application/json")) return null;
   const reader = request.body.getReader();
@@ -78,7 +95,7 @@ export default {
     const limit = await env.REQUEST_LIMIT.limit({ key: ip });
     if (!limit.success) return respond({ error: "Too many requests" }, 429);
     if (route === "/scores/start") {
-      if (request.body) return respond({ error: "Unexpected request body" }, 400);
+      if (await hasBody(request)) return respond({ error: "Unexpected request body" }, 400);
       const ticket = crypto.randomUUID();
       await env.DB.prepare("INSERT INTO run_starts (id, started) VALUES (?, ?)").bind(ticket, Date.now()).run();
       return respond({ ticket }, 201);

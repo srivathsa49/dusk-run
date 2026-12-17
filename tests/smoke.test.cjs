@@ -217,7 +217,7 @@ test("shared leaderboard pages all runs and retries keep one copy", async () => 
       ticket: `b0000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
       name: "Wobbly Marmot 34", distance: index * 7, coins: index
     }));
-    const start = await worker.fetch(new Request(endpoint + "/start", { method: "POST", headers: { Origin: env.GAME_ORIGIN } }), env);
+    const start = await worker.fetch(new Request(endpoint + "/start", { method: "POST", headers: { Origin: env.GAME_ORIGIN }, body: "" }), env);
     assert.equal(start.status, 201);
     assert.match((await start.json()).ticket, /^[0-9a-f-]{36}$/);
     const forceStart = db.prepare("INSERT INTO run_starts VALUES (?, ?)");
