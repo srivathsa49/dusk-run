@@ -16,13 +16,13 @@ On touchscreens, swipe left or right to steer, up to jump, or down to slide. Hol
 
 Open **Audio settings** from the speaker button to toggle mountain sounds and choose the built-in music, music from your device, or no background music. Selected audio files stay on your device and play in order during the run. Select them again after reloading.
 
-Select **Share game** to copy the public link or save its QR code. **Leaderboard** keeps every finished run, ranked by distance and then coins. Leave the nickname field blank to get a funny trail name for that run. Use the page buttons to see older and lower-ranked results.
+Select **Share game** to copy the public link or save its QR code. **Leaderboard** ranks server-verified finished runs by distance and then coins. The historical board preserves scores from before server verification, and the device board preserves local practice runs. Leave the nickname field blank to get a funny trail name for that run. Use the page buttons to see older and lower-ranked results.
 
-Each hazard explains itself the first time you encounter it on this browser. Later encounters use signs and sound, with room to brake before the goat or falling rocks. After each 10 km milestone, the next safe clearing becomes an overnight checkpoint. The HUD shows the distance to the next camp. At the tent and campfire, you can close the game and reopen it later on the same browser or select **Start next morning** to watch the sunrise and continue from the same clearing with your coins.
+Each hazard explains itself the first time you encounter it on this browser. Later encounters use signs and sound, with room to brake before the goat or falling rocks. After each 10 km milestone, the next safe clearing becomes an overnight checkpoint. The HUD shows the distance to the next camp. At the tent and campfire, select **Start next morning** to watch the sunrise and continue from the same clearing with your coins. Sign in to resume the latest server-verified position and coins on another device, including a camp saved overnight.
 
 ## Run locally
 
-Open `index.html` in a browser. No package install or build is required. Run `node --test` with Node.js 22 or later to check turns, the later trail events, and the QR encoder.
+Open `index.html` in a browser for device-only practice. No runtime package install or build is required. With Node.js 22.18 or later, run `npm test` for the simulation, API and security tests. To run the desktop and mobile browser test, use `npm ci`, `npx playwright-core install chromium`, then `npm run test:browser`. On Windows the browser test can also use an installed Microsoft Edge. All tests use an isolated SQLite database, so they leave the real leaderboard untouched.
 
 ## GitHub and deployment
 
@@ -49,15 +49,17 @@ The public game uses a shared leaderboard on Cloudflare Workers Free and D1. Bro
 1. In `leaderboard/`, run `npx wrangler login` and `npx wrangler d1 create dusk-run-scores`.
 2. Copy `wrangler.example.toml` to `wrangler.toml` and replace the database ID. Set `GAME_ORIGIN` to the site origin without its repository path or a trailing slash.
 3. Run `npx wrangler d1 execute dusk-run-scores --remote --file schema.sql`, then `npx wrangler deploy`.
-4. Set `leaderboardApi` in `config.js` to your Worker’s HTTPS URL followed by `/scores`, then push to `main`.
+4. Set `leaderboardApi` in `config.js` to your Worker’s HTTPS URL followed by `/scores`, and update the `connect-src` URL in the Content Security Policy in `index.html`. Open a pull request into `main`.
 
-With a live Worker URL configured, the public board shows each ranked run’s nickname, distance, and coins. A run needs a server-issued ticket at its start. The Worker accepts a ticket once, rejects scores that exceed the game’s allowed pace, and rate-limits submissions. These checks reduce abuse. The game still reports scores from the browser. Older, offline, and practice runs remain available under **My device**.
+### Player accounts and verified scores
 
-### Backend API and security
+Choose **Sign in → Create free account** and save the generated private access code. Use your username and code to sign in on another device. There is no email sign-in or paid authentication service. The access code cannot be recovered if it is lost. Guests can also play ranked runs. A signed-in player's latest unfinished ranked run is saved on the server every three seconds of simulation, and when pausing, reaching camp or finishing. Choose **My account → Resume verified cloud run** on another device. Starting a new ranked run replaces the previous unfinished cloud save. Offline play and local checkpoint restoration remain available as practice.
 
-The browser communicates with a JavaScript backend running on Cloudflare Workers over HTTPS. The Worker validates requests and stores accepted runs in a D1 SQL database through parameterized queries. The API supports `GET /scores` for paginated public results, `POST /scores/start` for a run ticket, `POST /scores` for submissions, and `GET /health` for service availability. Read and write requests have separate per-client rate limits. Invalid requests and database failures return controlled JSON responses. No database credentials or private secrets are included in the game files. The leaderboard is anonymous, and its public results contain nicknames, distances and coins.
+The public leaderboard only accepts scores calculated by the server from a deterministic replay of player inputs. The historical board retains earlier community scores. Account access codes and short-lived session tokens are randomly generated; the database stores their hashes. The server checks run ownership, validates action batches, checks elapsed time and uses atomic updates to prevent duplicate or competing submissions. Automation can still execute valid gameplay inputs, so the system protects score integrity without claiming to distinguish every bot from a human.
 
-Score integrity is based on server-issued tickets, elapsed time, coin limits and replay prevention. A modified game client can still submit plausible fabricated scores. Stronger enforcement would require server-side game simulation and authenticated player sessions. Both the public site and the backend use free hosting tiers with usage limits.
+### Architecture and security
+
+Read [ARCHITECTURE.md](ARCHITECTURE.md) for the system diagram, database model, API contracts, security decisions, deployment workflow and an interview-oriented code walkthrough. The application uses a JavaScript game and a separately deployed server-side JavaScript REST API with Cloudflare Workers and a D1 SQL database. Node.js and Playwright are development and test tooling. GitHub Actions automates checks and deployment. All hosting and service configuration uses free tiers with request, compute and storage quotas.
 
 [Cloudflare D1 setup](https://developers.cloudflare.com/d1/get-started/)
 

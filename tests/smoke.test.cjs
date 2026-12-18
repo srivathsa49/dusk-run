@@ -1,8 +1,9 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const { randomBytes } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
-const { DatabaseSync } = require("node:sqlite");
+const { createTestDatabase } = require("../scripts/worker-test-db.cjs");
 const vm = require("node:vm");
 const qrCode = require("../vendor/qrcode.js");
 
@@ -193,67 +194,127 @@ test("leaderboard preserves repeated names and assigns anonymous aliases", () =>
   assert.equal(code.isDark(0, 0), true);
 });
 
-test("shared leaderboard pages all runs and retries keep one copy", async () => {
+test("shared simulation survives lane changes, jumps, slopes and turns across saved chunks", () => {
+  const browser = vm.createContext({});
+  for (const name of ["encounters", "trail", "movement", "runner-engine"]) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, "..", `${name}.js`), "utf8"), browser);
+  }
+  const { create, INPUT } = vm.runInContext("DuskEngine", browser);
+  const original = create(12345);
+  let restored = create(12345);
+  let steered = false, jumped = false, turned = false;
+  for (let tick = 0; tick < 2000 && original.state.segments[original.state.current].index === 0; tick++) {
+    const { along, segment } = original.currentTrail();
+    let mask = 0;
+    if (!steered && along >= 380) { mask |= INPUT.LEFT; steered = true; }
+    if (!jumped && along >= 1230) { mask |= INPUT.JUMP; jumped = true; }
+    if (along >= 2050 && along < 2650) mask |= INPUT.HOLD;
+    if (!turned && segment.length - along < 600) { mask |= INPUT.RIGHT; turned = true; }
+    assert.equal(original.step(mask), true);
+    assert.equal(restored.step(mask), true);
+    if (tick % 120 === 0) {
+      const snapshot = JSON.parse(JSON.stringify(restored.state));
+      restored = create(0);
+      restored.restore(snapshot);
+    }
+    assert.equal(restored.state.distance, original.state.distance);
+    assert.equal(restored.state.coins, original.state.coins);
+    assert.equal(restored.state.status, original.state.status);
+  }
+  assert.equal(original.state.status, "running");
+  assert.equal(original.state.segments[original.state.current].index, 1);
+  assert.ok(original.state.coins > 0);
+});
+
+test("verified score replay, account login, and cross-device save", async () => {
   const { default: worker } = await import("../leaderboard/worker.mjs");
-  const db = new DatabaseSync(":memory:");
+  const { db, env } = createTestDatabase();
   try {
-    db.exec(fs.readFileSync(path.join(__dirname, "../leaderboard/schema.sql"), "utf8"));
-    const env = {
-      GAME_ORIGIN: "https://srivathsa49.github.io",
-      REQUEST_LIMIT: { limit: async () => ({ success: true }) },
-      DB: {
-        prepare: query => ({ query, args: [], bind(...args) {
-          return { query, args, run: async () => db.prepare(query).run(...args) };
-        } }),
-        batch: async statements => statements.map(({ query, args }) => {
-          const statement = db.prepare(query);
-          return query.startsWith("SELECT") ? { results: statement.all(...args) } : statement.run(...args);
-        })
-      }
-    };
-    const endpoint = "https://leaderboard.example/scores";
-    const runs = Array.from({ length: 17 }, (_, index) => ({
-      id: `f0000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
-      ticket: `b0000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
-      name: "Wobbly Marmot 34", distance: index * 7, coins: index
-    }));
-    const start = await worker.fetch(new Request(endpoint + "/start", { method: "POST", headers: { Origin: env.GAME_ORIGIN }, body: "" }), env);
-    assert.equal(start.status, 201);
-    assert.match((await start.json()).ticket, /^[0-9a-f-]{36}$/);
-    const forceStart = db.prepare("INSERT INTO run_starts VALUES (?, ?)");
-    for (const run of runs) forceStart.run(run.ticket, Date.now() - 16000);
-    const submit = (scores = runs, origin = env.GAME_ORIGIN) => new Request(endpoint, {
-      method: "POST", headers: { "Content-Type": "application/json", Origin: origin },
-      body: JSON.stringify({ runs: scores })
-    });
-    assert.equal((await worker.fetch(submit(runs, "https://example.com"), env)).status, 403);
-    assert.equal((await (await worker.fetch(submit(), env)).json()).accepted.length, 17);
-    assert.equal((await (await worker.fetch(submit(), env)).json()).accepted.length, 17);
-    assert.deepEqual((await (await worker.fetch(submit([{...runs[0], distance: 15000}]), env)).json()).accepted, []);
-    const tooRecent = (await (await worker.fetch(new Request(endpoint + "/start", {
-      method: "POST", headers: { Origin: env.GAME_ORIGIN }
-    }), env)).json()).ticket;
-    assert.deepEqual((await (await worker.fetch(submit([{...runs[0], ticket: tooRecent, distance: 600}]), env)).json()).accepted, []);
-    assert.equal((await worker.fetch(submit(), { ...env, REQUEST_LIMIT: { limit: async () => ({ success: false }) } })).status, 429);
-    assert.equal((await worker.fetch(new Request(endpoint), { ...env, REQUEST_LIMIT: { limit: async () => ({ success: false }) } })).status, 429);
-    assert.equal((await worker.fetch(new Request(endpoint, { method: "OPTIONS", headers: { Origin: "https://example.com" } }), env)).status, 403);
-    const preflight = await worker.fetch(new Request(endpoint, { method: "OPTIONS", headers: { Origin: env.GAME_ORIGIN } }), env);
+    const api = "https://leaderboard.example";
+    const post = (route, body, token = null, origin = env.GAME_ORIGIN) => worker.fetch(new Request(api + route, {
+      method: "POST", headers: { "Content-Type": "application/json", Origin: origin, ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body)
+    }), env);
+    const accessCode = randomBytes(32).toString("hex");
+    const registration = { handle: "hiker_1", name: "Hiker", accessCode };
+    const register = await post("/account/register", registration);
+    assert.equal(register.status, 201);
+    const account = await register.json();
+    assert.notEqual(db.prepare("SELECT access_hash FROM players").get().access_hash, accessCode);
+    assert.equal((await post("/account/register", registration)).status, 200);
+    assert.equal((await post("/account/register", { ...registration, accessCode: randomBytes(32).toString("hex") })).status, 409);
+    assert.equal((await post("/account/login", { handle: "hiker_1", accessCode: "0".repeat(64) })).status, 401);
+    const login = await (await post("/account/login", { handle: "hiker_1", accessCode })).json();
+    assert.notEqual(login.token, account.token);
+    const stranger = await (await post("/account/register", { handle: "other_player", name: "Other", accessCode: randomBytes(32).toString("hex") })).json();
+    const start = await (await post("/runs/start", { name: "Ignored" }, account.token)).json();
+    assert.equal(start.name, "Hiker");
+    const { create } = globalThis.DuskEngine;
+    const engine = create(start.seed);
+    const firstInputs = Array(120).fill(0);
+    firstInputs.forEach(mask => engine.step(mask));
+    const chunk = { id: start.id, tick: 0, inputs: firstInputs, distance: 999999, coins: 999999 };
+    assert.equal((await post("/runs/advance", chunk)).status, 403);
+    assert.equal((await post("/runs/advance", chunk, stranger.token)).status, 403);
+    assert.equal((await (await post("/account/resume", {}, stranger.token)).json()).run, null);
+    assert.equal((await post("/runs/advance", { ...chunk, inputs: [128] }, account.token)).status, 400);
+    const advanced = await (await post("/runs/advance", chunk, account.token)).json();
+    assert.equal(advanced.distance, engine.state.distance);
+    assert.equal(advanced.coins, engine.state.coins);
+    assert.deepEqual(await (await post("/runs/advance", chunk, account.token)).json(), advanced);
+    assert.equal((await post("/runs/advance", { ...chunk, inputs: [1] }, account.token)).status, 409);
+    const saved = await (await post("/account/resume", {}, login.token)).json();
+    assert.equal(saved.run.tick, 120);
+    assert.equal(saved.run.state.distance, engine.state.distance);
+    const restored = create(0);
+    restored.restore(saved.run.state);
+    db.prepare("UPDATE verified_runs SET started=? WHERE id=?").run(Date.now()-60000, start.id);
+    const finishInputs = [];
+    while (engine.state.status === "running") { engine.step(0); restored.step(0); finishInputs.push(0); }
+    assert.equal(restored.state.distance, engine.state.distance);
+    assert.equal(restored.state.coins, engine.state.coins);
+    assert.equal(engine.state.status, "over");
+    const finish = await (await post("/runs/advance", { id: start.id, tick: 120, inputs: finishInputs }, login.token)).json();
+    assert.equal(finish.status, "over");
+    assert.equal(finish.distance, engine.state.distance);
+    assert.equal(finish.coins, engine.state.coins);
+    assert.equal((await post("/runs/advance", { id: start.id, tick: finish.tick, inputs: [0] }, login.token)).status, 409);
+    assert.equal((await (await post("/account/resume", {}, login.token)).json()).run, null);
+    assert.equal((await post("/scores", { runs: [{ distance: 999999, coins: 999999 }] })).status, 410);
+    db.prepare("INSERT INTO runs VALUES (?,?,?,?,?)").run("historical", "Historic", 9999, 999, 1);
+    const board = await (await worker.fetch(new Request(api + "/scores"), env)).json();
+    assert.equal(board.total, 1);
+    assert.deepEqual(board.runs, [{ name: "Hiker", distance: finish.distance, coins: finish.coins }]);
+    const historical = await (await worker.fetch(new Request(api + "/scores?legacy=1"), env)).json();
+    assert.equal(historical.runs[0].name, "Historic");
+    assert.equal((await post("/account/logout", {}, login.token)).status, 200);
+    assert.equal((await post("/account/resume", {}, login.token)).status, 401);
+    const firstSave = await (await post("/runs/start", { name: "Ignored" }, account.token)).json();
+    const newSave = await (await post("/runs/start", { name: "Ignored" }, account.token)).json();
+    assert.equal((await post("/runs/advance", { id: firstSave.id, tick: 0, inputs: [0] }, account.token)).status, 409);
+    assert.equal((await (await post("/account/resume", {}, account.token)).json()).run.id, newSave.id);
+    const campState = create(newSave.seed).state;
+    campState.status = "camp";
+    campState.speed = 0;
+    campState.coins = 8;
+    db.prepare("UPDATE verified_runs SET state=?, status='camp', coins=8 WHERE id=?").run(JSON.stringify(campState), newSave.id);
+    assert.equal((await post("/runs/advance", { id: newSave.id, tick: 0, inputs: [0] }, account.token)).status, 400);
+    const resumedCamp = await (await post("/runs/advance", { id: newSave.id, tick: 0, inputs: [64] }, account.token)).json();
+    assert.equal(resumedCamp.status, "running");
+    assert.equal(resumedCamp.coins, 8);
+    assert.equal((await post("/runs/start", { name: "Wrong origin" }, null, "https://example.com")).status, 403);
+    const guest = await (await post("/runs/start", { name: "Guest" })).json();
+    assert.equal((await post("/runs/advance", { id: guest.id, tick: 0, inputs: [0], ticket: "0".repeat(64) })).status, 403);
+    assert.equal((await post("/runs/advance", { id: guest.id, tick: 0, inputs: [0], ticket: guest.ticket })).status, 200);
+    const denied = { ...env, REQUEST_LIMIT: { limit: async () => ({ success: false }) } };
+    assert.equal((await worker.fetch(new Request(api + "/scores"), denied)).status, 429);
+    const preflight = await worker.fetch(new Request(api + "/runs/advance", { method: "OPTIONS", headers: { Origin: env.GAME_ORIGIN } }), env);
     assert.equal(preflight.status, 204);
-    assert.equal(preflight.headers.get("Access-Control-Allow-Origin"), env.GAME_ORIGIN);
-    const unavailable = await worker.fetch(new Request(endpoint), { ...env, DB: { batch: async () => { throw new Error("private database error"); }, prepare: env.DB.prepare } });
+    assert.match(preflight.headers.get("Access-Control-Allow-Headers"), /Authorization/);
+    assert.equal((await worker.fetch(new Request(api + "/scores", { method: "OPTIONS", headers: { Origin: "https://example.com" } }), env)).status, 403);
+    const health = await worker.fetch(new Request(api + "/health"), env);
+    assert.deepEqual(await health.json(), { status: "ok", version: 2 });
+    const unavailable = await worker.fetch(new Request(api + "/scores"), { ...env, DB: { batch: async () => { throw new Error("private database error"); }, prepare: env.DB.prepare } });
     assert.equal(unavailable.status, 503);
     assert.deepEqual(await unavailable.json(), { error: "Service temporarily unavailable" });
-    const health = await worker.fetch(new Request("https://leaderboard.example/health"), env);
-    assert.deepEqual(await health.json(), { status: "ok", version: 1 });
-    const first = await (await worker.fetch(new Request(endpoint), env)).json();
-    const second = await (await worker.fetch(new Request(endpoint + "?offset=15"), env)).json();
-    assert.equal(first.total, 17);
-    assert.equal(first.runs[0].distance, 112);
-    assert.equal(first.runs[0].id, undefined);
-    assert.equal(first.runs.length, 15);
-    assert.equal(second.runs.length, 2);
-    assert.equal(second.runs[1].distance, 0);
-  } finally {
-    db.close();
-  }
+  } finally { db.close(); }
 });

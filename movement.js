@@ -129,3 +129,5 @@ class TrailCamera {
     return this.view;
   }
 }
+
+globalThis.DuskMovement = { bendNotice, dampValue, CORNER_RADIUS };

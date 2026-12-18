@@ -17,7 +17,7 @@ function makeSections(index, length, elevation, encounter = null) {
     ? [["wide", 0], ["single", 1100], ["wide", 1570], ["slope", 2190], ["wide", 2640]]
     : [["wide", 0], [choke, length*.31], ["wide", length*.49], [descent, length*.66], ["wide", length*.81]];
   if (encounter?.type === "climb") {
-    layout[1][1] = Math.max(layout[1][1], encounter.at + CLIMB_STEPS * CLIMB_STRIDE + 12);
+    layout[1][1] = Math.max(layout[1][1], encounter.at + globalThis.DuskEncounters.CLIMB_STEPS * globalThis.DuskEncounters.CLIMB_STRIDE + 12);
     layout.splice(1, 0, ["climb", encounter.at]);
   }
   return layout.map(([kind, start], position) => {
@@ -96,3 +96,5 @@ function setupTrail(segment) {
   addCoins(descent.start + 82, 0, 21, Math.floor((descent.end - descent.start - 99) / 62));
   addCoins(length - 565, 0, 28);
 }
+
+globalThis.DuskTrail = { makeSections, setupTrail, sectionIndex, trailHeight, LANE_GAP };

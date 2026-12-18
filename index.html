@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://dusk-run-leaderboard.srivathsanani.workers.dev; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="theme-color" content="#151a1e">
   <meta name="description" content="Dodge obstacles, collect coins, and slide down steep slopes in an endless 3D mountain runner.">
   <title>Dusk Run — Lost in the mountains</title>
@@ -11,12 +12,14 @@
   <script src="encounters.js" defer></script>
   <script src="checkpoints.js" defer></script>
   <script src="movement.js" defer></script>
+  <script src="runner-engine.js" defer></script>
   <script src="hiker-motion.js" defer></script>
   <script src="scene.js" defer></script>
   <script src="audio.js" defer></script>
   <script src="vendor/qrcode.js" defer></script>
   <script src="config.js" defer></script>
   <script src="community.js" defer></script>
+  <script src="accounts.js" defer></script>
   <script src="touch-controls.js" defer></script>
   <script src="game.js" defer></script>
 </head>
@@ -25,12 +28,14 @@
     <header class="masthead">
       <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i></span><span>DUSK<span class="brand-accent">RUN</span></span></div>
       <div class="masthead-actions">
+        <button id="open-account" type="button">Sign in</button>
         <button id="open-leaderboard" type="button">Leaderboard</button>
         <button id="open-share" type="button">Share game</button>
       </div>
     </header>
 
     <main>
+      <p id="cloud-status" class="cloud-status" role="status">Guest · local practice or ranked runs</p>
       <section class="game" aria-label="Dusk Run game">
         <div class="game-bar">
           <div class="scoreboard">
@@ -81,6 +86,29 @@
       </section>
     </main>
   </div>
+  <dialog id="account-dialog" class="game-dialog" aria-labelledby="account-title">
+    <form method="dialog"><button class="dialog-close" aria-label="Close account">×</button></form>
+    <h2 id="account-title">Your trail account</h2>
+    <form id="account-form" class="account-form">
+      <label for="account-handle">Username</label><input id="account-handle" minlength="3" maxlength="24" autocomplete="username" placeholder="mountain_runner" required>
+      <label for="account-code">Private access code (sign in)</label><input id="account-code" type="password" autocomplete="current-password" maxlength="64">
+      <button type="submit">Sign in</button>
+      <label for="account-name">Display name (new account)</label><input id="account-name" maxlength="20" autocomplete="nickname">
+      <button id="create-account" type="button">Create free account</button>
+      <small>New accounts get a private access code. Save it to sign in on another device. A lost code cannot be reset.</small>
+    </form>
+    <div id="account-signed" hidden>
+      <p>Signed in as <strong id="account-player"></strong></p>
+      <button id="resume-cloud" type="button">Resume verified cloud run</button>
+      <button id="account-logout" type="button">Sign out</button>
+      <small>Ranked runs save their verified position and coins. Starting a new ranked run replaces your previous unfinished cloud save.</small>
+    </div>
+    <div id="account-access" class="account-form" hidden>
+      <label for="generated-code">Your private access code. Save it somewhere safe.</label><input id="generated-code" readonly>
+      <button id="copy-access" type="button">Copy access code</button>
+    </div>
+    <small id="account-status" role="status"></small>
+  </dialog>
   <dialog id="audio-dialog" class="game-dialog" aria-labelledby="audio-title">
     <form method="dialog"><button class="dialog-close" aria-label="Close audio settings">×</button></form>
     <h2 id="audio-title">Audio settings</h2>
