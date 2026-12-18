@@ -20,6 +20,7 @@
   <script src="config.js" defer></script>
   <script src="community.js" defer></script>
   <script src="accounts.js" defer></script>
+  <script src="dist/leaderboard-ui.js" defer></script>
   <script src="touch-controls.js" defer></script>
   <script src="game.js" defer></script>
 </head>
@@ -69,7 +70,7 @@
               <button class="play-button" id="play" type="submit"><i aria-hidden="true"></i><span>Start running</span></button>
               <button type="button" class="camp-choice" id="camp-choice" hidden></button>
             </form>
-            <small id="leaderboard-notice" hidden>Finished runs appear under your trail nickname.</small>
+            <small id="leaderboard-notice" hidden>Online ranked runs appear under your trail nickname after server verification.</small>
           </div>
           <button id="hazard-action" class="hazard-action" type="button" hidden></button>
           <div id="announcement" class="sr-only" role="status"></div>
@@ -137,16 +138,7 @@
   <dialog id="leaderboard-dialog" class="game-dialog" aria-labelledby="leaderboard-title">
     <form method="dialog"><button class="dialog-close" aria-label="Close leaderboard">×</button></form>
     <h2 id="leaderboard-title">Leaderboard</h2>
-    <p id="leaderboard-scope"></p>
-    <button id="score-scope-toggle" type="button" hidden>My device</button>
-    <ol id="leaderboard-list"></ol>
-    <p id="leaderboard-empty" hidden>Finish a run to set the first score.</p>
-    <div class="leaderboard-pages" aria-label="Leaderboard pages">
-      <button id="scores-previous" type="button" disabled>Previous</button>
-      <span id="scores-page"></span>
-      <button id="scores-next" type="button" disabled>Next</button>
-    </div>
-    <small role="status" id="leaderboard-status"></small>
+    <div id="leaderboard-root"></div>
   </dialog>
 </body>
 </html>

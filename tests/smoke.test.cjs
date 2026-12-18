@@ -305,6 +305,16 @@ test("verified score replay, account login, and cross-device save", async () => 
     const guest = await (await post("/runs/start", { name: "Guest" })).json();
     assert.equal((await post("/runs/advance", { id: guest.id, tick: 0, inputs: [0], ticket: "0".repeat(64) })).status, 403);
     assert.equal((await post("/runs/advance", { id: guest.id, tick: 0, inputs: [0], ticket: guest.ticket })).status, 200);
+    const guestEngine = create(guest.seed);
+    guestEngine.step(0);
+    const guestInputs = [];
+    while (guestEngine.state.status === "running") { guestEngine.step(0); guestInputs.push(0); }
+    db.prepare("UPDATE verified_runs SET started=? WHERE id=?").run(Date.now() - 60000, guest.id);
+    const guestFinish = await post("/runs/advance", { id: guest.id, tick: 1, inputs: guestInputs, ticket: guest.ticket });
+    assert.equal(guestFinish.status, 200);
+    const shared = await (await worker.fetch(new Request(api + "/scores"), env)).json();
+    assert.equal(shared.total, 2);
+    assert.deepEqual(new Set(shared.runs.map(row => row.name)), new Set(["Hiker", "Guest"]));
     const denied = { ...env, REQUEST_LIMIT: { limit: async () => ({ success: false }) } };
     assert.equal((await worker.fetch(new Request(api + "/scores"), denied)).status, 429);
     const preflight = await worker.fetch(new Request(api + "/runs/advance", { method: "OPTIONS", headers: { Origin: env.GAME_ORIGIN } }), env);

@@ -3,13 +3,19 @@
   "version": "2.0.0",
   "private": true,
   "scripts": {
+    "build": "esbuild leaderboard-ui.jsx --bundle --minify --outfile=dist/leaderboard-ui.js",
     "test": "node --test",
-    "test:browser": "node scripts/browser-smoke.cjs"
+    "test:browser": "npm run build && node scripts/browser-smoke.cjs"
   },
   "engines": {
     "node": ">=22.18.0"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
     "playwright-core": "1.66.1"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   }
 }

@@ -22,13 +22,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
       - run: node --test
       - uses: actions/configure-pages@v5
       - name: Prepare static files
         run: |
           mkdir _site
           cp index.html style.css *.js mountain-dusk.png _site/
-          cp -r assets vendor _site/
+          cp -r assets vendor dist _site/
           touch _site/.nojekyll
       - uses: actions/upload-pages-artifact@v4
         with:

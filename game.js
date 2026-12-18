@@ -53,7 +53,7 @@ function save(key, value) {
 }
 
 function bestKey(name) {
-  return `dusk-run-3d-best:${name.toLowerCase()}`;
+  return `dusk-run-3d-best-v2:${name.toLowerCase()}`;
 }
 
 function bestFor(name) {
@@ -241,7 +241,7 @@ function finish(reason) {
     save(bestKey(runnerName), best);
   }
   recordRun(runnerName, state.distance, state.coins);
-  verifiedRun?.flush();
+  verifiedRun?.finish();
   if (savedCamp) {
     savedCamp.attemptEnded = true;
     save(CHECKPOINT_KEY, JSON.stringify(savedCamp));
@@ -469,6 +469,7 @@ initCommunity(() => {
   if (state.mode === "running") togglePause();
 });
 requestAnimationFrame(frame);
+resumeFinishedScores();
 
 initAccount({
   pause: () => { if (state.mode === "running") togglePause(); },
