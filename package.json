@@ -1,0 +1,15 @@
+{
+  "name": "dusk-run",
+  "version": "2.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "test:browser": "node scripts/browser-smoke.cjs"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1"
+  }
+}

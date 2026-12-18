@@ -92,3 +92,5 @@ function updateEncounter(event, along, speed, dt, effect) {
   }
   return { speed: 0, limit: along };
 }
+
+globalThis.DuskEncounters = { createEncounter, updateEncounter, actOnEncounter, CLIMB_STEPS, CLIMB_STRIDE };

@@ -17,14 +17,15 @@ const musicMode = element("music-mode");
 const localMusic = new LocalSoundtrack(element("music-status"));
 const hazardAction = element("hazard-action");
 
-const START_SPEED = 350;
-const MAX_SPEED = 640;
-const JUMP_SPEED = 352;
-const GRAVITY = 930;
-const MERGE_DISTANCE = 175;
-const SLOPE_NOTICE = 278;
 const slideInputs = new Set();
-const state = { mode: "ready", segments: [], current: 0 };
+let engine = DuskEngine.create(0, kind => audio.effect(kind));
+let state = engine.state;
+state.mode = "ready";
+const INPUT = DuskEngine.INPUT;
+let queuedInput = 0;
+let frameRemainder = 0;
+let verifiedRun = null;
+let startingRun = false;
 const cancelSwipe = bindTrailSwipes(canvas, () => state.mode === "running", {
   left: () => steer(-1), right: () => steer(1), jump,
   slide: input => {
@@ -36,7 +37,6 @@ const cancelSwipe = bindTrailSwipes(canvas, () => state.mode === "running", {
   }
 }, input => slideInputs.delete(input));
 let lastFrame = 0;
-let pendingRankedTicket = null;
 let runnerName = readSaved("dusk-run-player") || "";
 let best = bestFor(runnerName);
 let audioEnabled = readSaved("dusk-run-sound") !== "off";
@@ -69,44 +69,23 @@ function displayName() {
   setScore("best", best);
 }
 
-function addSegment() {
-  const previous = state.segments.at(-1);
-  const index = previous ? previous.index + 1 : 0;
-  const angle = previous ? previous.angle + previous.turn * Math.PI / 2 : 0;
-  // The trail only heads north or across the mountainside, so it never doubles back.
-  const turn = index === 0 ? 1 : angle > .5 ? -1 : angle < -.5 ? 1 : Math.random() < .5 ? -1 : 1;
-  const length = index === 0 ? 3470 : 3050 + Math.random() * 530;
-  const start = previous ? previous.start + previous.length : 0;
-  const origin = previous ? pointOn(previous, previous.length) : [0, 0];
-  const elevation = previous ? trailHeight(previous, previous.length) : 0;
-  const encounter = createEncounter(index);
-  const sections = makeSections(index, length, elevation, encounter);
-  const segment = { index, angle, turn, length, start, origin, sections, obstacles: [], coins: [], encounter };
-  setupTrail(segment);
-  state.segments.push(segment);
-}
-
-function pointOn(segment, along, across = 0) {
-  const sin = Math.sin(segment.angle);
-  const cos = Math.cos(segment.angle);
-  return [segment.origin[0] + along * sin + across * cos, segment.origin[1] + along * cos - across * sin];
-}
-
-function resetRun() {
-  Object.assign(state, {
-    segments: [], current: 0, progress: 0, distance: 0, coins: 0, speed: START_SPEED,
-    elapsed: 0, height: 0, verticalSpeed: 0, slideTime: 0, sliding: false,
-    armed: false, cue: "", flash: 0, turnBuffer: 0,
-    lane: 0, lateral: 0, lateralVelocity: 0, slope: null, kind: "", footstep: 0,
-    gait: 0, crouch: 0, impact: 0, jumpAge: 0, encounterMotion: "", reversing: false, bendCue: "",
-    nextCamp: CAMP_INTERVAL, dayStart: 0, campSite: null, dawnElapsed: 0, rankedTicket: null
-  });
+function attachEngine(seed, snapshot) {
+  const mode = state.mode;
+  engine = DuskEngine.create(seed, kind => audio.effect(kind));
+  if (snapshot) engine.restore(snapshot);
+  state = engine.state;
+  state.mode = mode;
+  queuedInput = 0;
+  frameRemainder = 0;
   scene.reset();
   slideInputs.clear();
-  for (let index = 0; index < 3; index += 1) addSegment();
-  setScore("distance", 0);
+  setScore("distance", state.distance);
   refreshCampDistance();
-  element("coins").textContent = "0";
+  element("coins").textContent = String(state.coins);
+}
+
+function resetRun(seed = crypto.getRandomValues(new Uint32Array(1))[0]) {
+  attachEngine(seed);
 }
 
 function refreshCampDistance() {
@@ -114,34 +93,29 @@ function refreshCampDistance() {
 }
 
 function reachCamp() {
-  state.nextCamp = (Math.floor(state.distance / CAMP_INTERVAL) + 1) * CAMP_INTERVAL;
-  state.slope = null;
-  state.speed = 0;
-  const { segment, along } = currentTrail();
-  state.campSite = { segment: segment.index, along };
   slideInputs.clear();
   const checkpoint = JSON.stringify({ version: 1, name: runnerName, nickname: nameInput.value.trim(), run: state });
   savedCamp = loadCheckpoint(checkpoint);
   save(CHECKPOINT_KEY, checkpoint);
+  verifiedRun?.flush();
   refreshCampDistance();
   setMode("camp");
 }
 
 function returnToCamp() {
   if (!savedCamp) return;
-  // Keep the saved route independent of later coin pickups and encounters.
-  Object.assign(state, JSON.parse(JSON.stringify(savedCamp.run)));
-  pendingRankedTicket = null;
-  // A failed expedition already used its ranking ticket. Restoring it is a practice continuation.
-  if (savedCamp.attemptEnded) state.rankedTicket = null;
+  // A device-only camp remains playable as practice. Server saves are resumed from the account screen.
+  verifiedRun = null;
+  element("cloud-status").textContent = "Local camp · device-only practice";
+  const snapshot = JSON.parse(JSON.stringify(savedCamp.run));
+  snapshot.status = "camp";
+  snapshot.tick ??= 0;
+  snapshot.seed ??= crypto.getRandomValues(new Uint32Array(1))[0];
+  attachEngine(snapshot.seed, snapshot);
   runnerName = savedCamp.name;
   nameInput.value = savedCamp.nickname ?? runnerName;
   best = bestFor(runnerName);
   displayName();
-  setScore("distance", state.distance);
-  element("coins").textContent = String(state.coins);
-  refreshCampDistance();
-  scene.reset();
   setMode("camp");
 }
 
@@ -180,7 +154,7 @@ function setMode(mode, reason = "") {
   if (paused || atCamp || mode === "over") {
     element("eyebrow").lastChild.nodeValue = atCamp ? " CHECKPOINT SAVED" : paused ? " RUN PAUSED" : " RUN COMPLETE";
     element("game-title").innerHTML = atCamp ? "REST<br><em>UNTIL DAWN.</em>" : paused ? "CATCH YOUR<br><em>BREATH.</em>" : "THE TRAIL<br><em>WENT DARK.</em>";
-    element("message").textContent = atCamp ? `Camp reached at ${(state.distance / 1000).toFixed(2)} km. Your run is saved on this browser.` : paused
+    element("message").textContent = atCamp ? `Camp reached at ${(state.distance / 1000).toFixed(2)} km. Your run is saved on this browser. Signed-in runners can also resume their verified cloud save.` : paused
       ? `Your run is paused at ${state.distance} m.`
       : `${state.distance} m · ${state.coins} ${state.coins === 1 ? "coin" : "coins"}. ${reason}`;
     playButton.lastElementChild.textContent = atCamp ? "Start next morning" : paused ? "Resume running" : "Run again";
@@ -190,12 +164,13 @@ function setMode(mode, reason = "") {
   }
 }
 
-function play() {
-  if (state.mode === "running" || state.mode === "dawn") return;
+async function play() {
+  if (state.mode === "running" || state.mode === "dawn" || startingRun) return;
   audio.unlock();
   if (state.mode === "paused" || state.mode === "camp") {
     if (state.mode === "camp") {
       state.dawnElapsed = 0;
+      queuedInput |= INPUT.RESUME;
       stage.style.setProperty("--camp-fade", "1");
       stage.style.setProperty("--dawn-light", "0");
       stage.style.setProperty("--sun-height", "34%");
@@ -204,20 +179,29 @@ function play() {
     } else setMode("running");
     return;
   }
+  startingRun = true;
+  playButton.disabled = true;
+  element("cloud-status").textContent = "Connecting to the ranked server…";
   savedCamp = null;
   save(CHECKPOINT_KEY, "");
   const nickname = cleanTrailName(nameInput.value);
   runnerName = nickname || randomTrailName();
   nameInput.value = nickname;
-  best = bestFor(runnerName);
   save("dusk-run-player", nickname);
+  verifiedRun?.flush();
+  verifiedRun = null;
+  try {
+    const run = await beginVerifiedRun(runnerName);
+    if (run) {
+      runnerName = run.name;
+      verifiedRun = new VerifiedRun(run);
+      resetRun(run.seed);
+    } else { resetRun(); element("cloud-status").textContent = "Device-only practice"; }
+  } catch { resetRun(); element("cloud-status").textContent = "Offline practice · server connection unavailable"; }
+  best = bestFor(runnerName);
   displayName();
-  resetRun();
-  const newRoute = state.segments;
-  pendingRankedTicket = startRankedRun();
-  pendingRankedTicket.then(ticket => {
-    if (state.segments === newRoute && state.mode !== "over") state.rankedTicket = ticket;
-  });
+  startingRun = false;
+  playButton.disabled = false;
   setMode("running");
   audio.effect("start");
 }
@@ -225,75 +209,29 @@ function play() {
 function togglePause() {
   if (state.mode === "paused") play();
   else if (state.mode === "running") {
-    if (state.sliding) state.slideTime = Math.max(state.slideTime, .28);
     slideInputs.clear();
+    verifiedRun?.flush();
     setMode("paused");
   }
 }
 
 function jump() {
-  if (state.mode !== "running" || state.height > 0 || state.sliding || state.encounterMotion || currentTrail().section.kind === "slope") return;
-  state.height = .01;
-  state.verticalSpeed = JUMP_SPEED;
-  state.jumpAge = 0;
-  audio.effect("jump");
+  if (state.mode === "running") queuedInput |= INPUT.JUMP;
 }
 
 function slide(input) {
   if (state.mode !== "running" || state.encounterMotion) return;
   slideInputs.add(input);
-  state.slideTime = Math.max(state.slideTime, .64);
-  const trail = currentTrail();
-  if (trail.slope) state.slope = trail.slope;
-  if (state.height > 0) state.verticalSpeed = Math.min(-310, state.verticalSpeed);
+  queuedInput |= INPUT.SLIDE;
 }
 
-function currentTrail() {
-  const segment = state.segments[state.current];
-  const along = state.progress - segment.start;
-  const index = sectionIndex(segment, along);
-  const section = segment.sections[index];
-  const next = segment.sections[index + 1];
-  const remaining = section.end - along;
-  const slope = section.kind === "slope" ? section : next?.kind === "slope" && remaining <= SLOPE_NOTICE ? next : null;
-  const canChangeLane = section.kind === "wide" && (!next || remaining > MERGE_DISTANCE) && !state.turnBuffer;
-  return { segment, along, section, next, remaining, slope, canChangeLane };
-}
-
+function currentTrail() { return engine.currentTrail(); }
+function turnWindow() { return engine.turnWindow(); }
 function steer(direction) {
-  if (state.mode !== "running" || state.encounterMotion) return;
-  const { segment, along, next, canChangeLane } = currentTrail();
-  const remaining = segment.length - along;
-  if (remaining <= bendNotice(state.speed) && (!next || !canChangeLane)
-    && (direction === segment.turn || remaining < 130)) {
-    state.turnBuffer = direction;
-    if (remaining <= turnWindow()) acceptTurn(segment);
-    return;
-  }
-  if (canChangeLane) {
-    state.lane = Math.max(-1, Math.min(1, state.lane + direction));
-  }
+  if (state.mode === "running") queuedInput |= direction < 0 ? INPUT.LEFT : INPUT.RIGHT;
 }
-
 function trailAction() {
-  if (state.mode !== "running") return;
-  const { segment, along } = currentTrail();
-  actOnEncounter(segment.encounter, along);
-}
-
-function turnWindow() {
-  return Math.max(245, state.speed * .61);
-}
-
-function acceptTurn(segment) {
-  if (state.armed) return;
-  if (state.turnBuffer !== segment.turn) {
-    finish(`Turn ${segment.turn < 0 ? "left" : "right"} at the arrow.`);
-    return;
-  }
-  state.armed = true;
-  segment.cornerRadius = Math.max(12, Math.min(CORNER_RADIUS, segment.start + segment.length - state.progress));
-  audio.effect("turn");
+  if (state.mode === "running") queuedInput |= INPUT.ACTION;
 }
 
 function finish(reason) {
@@ -302,8 +240,8 @@ function finish(reason) {
     setScore("best", best);
     save(bestKey(runnerName), best);
   }
-  recordRun(runnerName, state.distance, state.coins, state.rankedTicket, pendingRankedTicket);
-  pendingRankedTicket = null;
+  recordRun(runnerName, state.distance, state.coins);
+  verifiedRun?.flush();
   if (savedCamp) {
     savedCamp.attemptEnded = true;
     save(CHECKPOINT_KEY, JSON.stringify(savedCamp));
@@ -380,146 +318,28 @@ function updatePrompt(trail) {
   announcement.textContent = cue.startsWith("sign-") ? (signNames[arrow] || "Danger ahead") : cue;
 }
 
-function update(dt) {
-  state.elapsed += dt;
-  const trail = currentTrail();
-  const control = updateEncounter(trail.segment.encounter, trail.along, state.speed, dt, kind => audio.effect(kind));
-  if (control?.crash) {
-    finish(control.crash);
-    return;
-  }
-  const event = trail.segment.encounter;
-  state.encounterMotion = control && event.phase !== "ahead" ? event.phase : "";
-  state.reversing = state.encounterMotion === "retreat";
-  const downhill = trail.section.kind === "slope";
-  if (trail.slope && slideInputs.size > 0) state.slope = trail.slope;
-  const normalSpeed = Math.min(MAX_SPEED, START_SPEED + state.progress * .0065);
-  const targetSpeed = downhill ? (state.slope === trail.section && state.height === 0 ? 247 : 0)
-    : trail.slope ? Math.min(normalSpeed, 212 + trail.remaining * .79)
-      : Math.min(normalSpeed, trail.section.kind === "ledge" ? 282 : trail.section.kind === "single" ? 365 : Infinity);
-  const allowedSpeed = control ? Math.min(Math.abs(control.speed), targetSpeed) : targetSpeed;
-  state.speed += (allowedSpeed - state.speed) * Math.min(1, dt * 6.5);
-  const previousProgress = state.progress;
-  const next = previousProgress + state.speed * dt * (state.reversing ? -1 : 1);
-  const blockedSlope = trail.slope && (state.slope !== trail.slope || state.height > 0);
-  state.progress = blockedSlope ? Math.min(next, Math.max(state.progress, trail.segment.start + trail.slope.start)) : next;
-  if (control) {
-    const limit = trail.segment.start + control.limit;
-    state.progress = state.reversing ? Math.max(state.progress, limit) : Math.min(state.progress, limit);
-    if (control.speed === 0 && !control.braking) state.speed = 0;
-  }
-  if (blockedSlope && downhill) state.speed = 0;
-  if (!trail.canChangeLane || state.encounterMotion === "climbing") state.lane = 0;
-  const lateralTarget = state.lane * LANE_GAP;
-  const error = state.lateral - lateralTarget;
-  const curve = state.lateralVelocity + 24 * error;
-  const decay = Math.exp(-24 * dt);
-  state.lateral = lateralTarget + (error + curve * dt) * decay;
-  state.lateralVelocity = (state.lateralVelocity - 24 * curve * dt) * decay;
-  state.flash = Math.max(0, state.flash - dt);
-  const distance = Math.max(state.distance, Math.floor(state.progress / 52));
-  if (distance !== state.distance) {
-    setScore("distance", distance);
-    state.distance = distance;
-    refreshCampDistance();
-  }
-  if (state.height > 0) {
-    state.jumpAge += dt;
-    state.verticalSpeed -= GRAVITY * dt;
-    state.height = Math.max(0, state.height + state.verticalSpeed * dt);
-    if (state.height === 0) {
-      state.impact = Math.min(1, -state.verticalSpeed / 345);
-      state.verticalSpeed = 0;
-      state.gait = Math.round(state.gait * 2) * .5;
-    }
-  }
-  const sliding = state.height === 0 && (state.slideTime > 0 || slideInputs.size > 0 || (downhill && state.slope === trail.section));
-  if (sliding && !state.sliding) audio.effect("slide");
-  state.sliding = sliding;
-  if (state.height === 0) state.slideTime = Math.max(0, state.slideTime - dt);
-  state.crouch = dampValue(state.crouch, sliding ? 1 : 0, sliding ? 14 : 9, dt);
-  state.impact *= Math.exp(-13 * dt);
-  if (state.height === 0) {
-    if (sliding) {
-      state.footstep -= dt;
-      if (state.footstep <= 0 && state.speed > 40) {
-        state.footstep = .14;
-        audio.effect("grit");
-      }
-    } else {
-      const planting = Math.floor(state.gait * 2);
-      state.gait += Math.abs(state.progress - previousProgress) / 188 * (state.reversing ? .84 : 1);
-      if (Math.floor(state.gait * 2) !== planting) audio.effect("step");
-    }
-  }
-
-  let segment = state.segments[state.current];
-  const end = segment.start + segment.length;
-  if (state.turnBuffer && !state.armed && end - state.progress <= turnWindow()) acceptTurn(segment);
-  if (state.mode !== "running") return;
-  if (state.progress >= end) {
-    if (!state.armed) {
-      state.progress = end;
-      finish(`Missed the ${segment.turn < 0 ? "left" : "right"} turn.`);
-      return;
-    }
-    state.current += 1;
-    if (state.current > 1) {
-      state.segments.shift();
-      state.current -= 1;
-    }
-    addSegment();
-    segment = state.segments[state.current];
-    state.armed = false;
-    state.turnBuffer = 0;
-  }
-  const along = state.progress - segment.start;
-  for (const obstacle of segment.obstacles) {
-    if (Math.abs(along - obstacle.at) > 28 || Math.abs(state.lateral - obstacle.lane * LANE_GAP) > 43) continue;
-    if (obstacle.type === "boulder") {
-      finish("Change lanes to get around boulders.");
-      return;
-    }
-    if (obstacle.type === "log" && state.height < 35) {
-      finish("Jump over fallen logs.");
-      return;
-    }
-    if (obstacle.type === "branch" && !state.sliding) {
-      finish("Slide under low branches.");
-      return;
-    }
-  }
-  for (const coin of segment.coins) {
-    const reach = state.sliding ? 37 : 78;
-    if (coin.taken || Math.abs(along - coin.at) > 28 || Math.abs(state.lateral - coin.lane * LANE_GAP) > 33
-      || coin.height < state.height - 9 || coin.height > state.height + reach) continue;
-    coin.taken = true;
-    state.coins += 1;
-    state.flash = .18;
-    element("coins").textContent = String(state.coins);
-    audio.effect("coin");
-  }
-  const here = currentTrail();
-  const clear = here.section.kind === "wide" && here.remaining > 315 && along > 140
-    && (!segment.encounter || segment.encounter.phase === "done" || along > segment.encounter.at + 410)
-    && segment.obstacles.every(item => Math.abs(item.at - along) > 225);
-  if (state.distance >= state.nextCamp && clear && !state.height && !state.sliding && !state.armed && !state.turnBuffer) {
-    reachCamp();
-    return;
-  }
-  updatePrompt(here);
+function update() {
+  const mask = queuedInput | (slideInputs.size ? INPUT.HOLD : 0);
+  queuedInput = 0;
+  if (!engine.step(mask)) return;
+  verifiedRun?.push(mask);
+  setScore("distance", state.distance);
+  refreshCampDistance();
+  element("coins").textContent = String(state.coins);
+  if (state.status === "over") finish(state.reason);
+  else if (state.status === "camp") reachCamp();
+  else updatePrompt(currentTrail());
 }
 
 function frame(now) {
   if (lastFrame && state.mode === "running") {
     const elapsed = (now - lastFrame) / 1000;
     scene.sampleFrame(elapsed);
-    let remaining = Math.min(elapsed, .08);
-    const cameraStep = remaining;
-    while (remaining > 0 && state.mode === "running") {
-      const step = Math.min(remaining, 1 / 120);
-      update(step);
-      remaining -= step;
+    const cameraStep = Math.min(elapsed, .08);
+    frameRemainder += cameraStep;
+    while (frameRemainder >= DuskEngine.STEP && state.mode === "running") {
+      update();
+      frameRemainder -= DuskEngine.STEP;
     }
     audio.tick(state.speed, state.kind);
     scene.draw(state, cameraStep);
@@ -649,3 +469,36 @@ initCommunity(() => {
   if (state.mode === "running") togglePause();
 });
 requestAnimationFrame(frame);
+
+initAccount({
+  pause: () => { if (state.mode === "running") togglePause(); },
+  signOut() {
+    if (verifiedRun?.token) {
+      verifiedRun.failed = true;
+      verifiedRun = null;
+      element("cloud-status").textContent = "Signed out · device-only practice";
+    }
+  },
+  async resume() {
+    if (startingRun) return "Wait for the run to start.";
+    await verifiedRun?.flush();
+    const result = await accountRequest("/account/resume", {});
+    if (!result.run) return "No active cloud run yet. Start a new run while signed in.";
+    if (verifiedRun) {
+      verifiedRun.failed = true;
+      clearTimeout(verifiedRun.retry);
+    }
+    const run = result.run;
+    verifiedRun = new VerifiedRun(run);
+    attachEngine(run.state.seed, run.state);
+    savedCamp = null;
+    save(CHECKPOINT_KEY, "");
+    runnerName = run.name;
+    nameInput.value = runnerName;
+    best = bestFor(runnerName);
+    displayName();
+    if (state.status === "camp") reachCamp();
+    else setMode("paused");
+    return null;
+  }
+});
