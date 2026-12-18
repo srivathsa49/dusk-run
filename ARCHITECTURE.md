@@ -6,14 +6,14 @@ Dusk Run is an original endless-runner game with a browser-based gameplay client
 
 | Layer | Technology | Why it fits Dusk Run |
 | --- | --- | --- |
-| Browser interface | HTML, CSS and JavaScript | Mobile and desktop web compatibility with minimal loading overhead |
+| Browser interface | React leaderboard, HTML, CSS and JavaScript game UI | Component-based shared scores with responsive canvas gameplay |
 | Game engine | Custom Canvas 3D projection, deterministic JavaScript simulation | Responsive controls, terrain generation and shared gameplay rules |
 | Backend | JavaScript ES modules running on Cloudflare Workers | Independent HTTPS API with server-side business logic and a free serverless runtime |
 | Database | Cloudflare D1, SQLite-compatible SQL | Persistent accounts and game state, indexes, bound SQL parameters and transactional batches |
 | Testing | Node.js, SQLite and Playwright | Unit/integration tests plus desktop and mobile browser flows |
 | Source control and delivery | GitHub, pull requests, rulesets, GitHub Actions, Pages | Reviewed changes, automated checks and public hosting |
 
-React or Angular could be used for a richer UI, but the current game's rendering is driven by a canvas and a real-time simulation. A framework would introduce additional code without changing its core physics. Spring Boot and FastAPI are useful alternative backend runtimes, and PostgreSQL is a natural option when an application needs a persistent database server, advanced SQL or greater write throughput. Workers and D1 keep this project's deployment within the existing free hosting configuration.
+React manages leaderboard rendering, pagination, loading, refresh, and verification status. The game itself retains its canvas and real-time simulation. Spring Boot and FastAPI are useful alternative backend runtimes, and PostgreSQL is a natural option when an application needs a persistent database server, advanced SQL or greater write throughput. Workers and D1 keep this project's deployment within the existing free hosting configuration.
 
 ## System diagram
 
@@ -41,7 +41,8 @@ The browser owns the presentation, camera, input and audio. It runs a prediction
 | `trail.js`, `encounters.js`, `movement.js` | Trail generation, hazard state machines and movement geometry |
 | `scene.js`, `hiker-motion.js`, `audio.js` | Camera, rendered mountain trail, character motion and audio |
 | `accounts.js` | Sign-in UI, session handling, verified input batching, retry and cloud resume |
-| `community.js` | Verified, historical and local leaderboards, sharing and QR codes |
+| `community.js` | Local run records, sharing and QR codes |
+| `leaderboard-ui.jsx` | React shared leaderboard, loading/error state, pagination and automatic updates |
 | `leaderboard/worker.mjs` | HTTP routing, response headers, origin checking, rate limiting, leaderboard queries and error responses |
 | `leaderboard/game-api.mjs` | Authentication, run authorization, replay, concurrency control, session cleanup |
 | `leaderboard/schema.sql` | Database schema, indices and legacy score migration |
@@ -81,7 +82,7 @@ An account uses a unique case-insensitive username, a display name and a 256-bit
 
 After successful login the server generates a separate 256-bit bearer token and stores its hash with a 24-hour expiry. The browser retains the token in the current tab's session storage, so a player may need to sign in again after closing the tab. Authenticated routes look up the session and check the player ID. Sign-out removes that session from D1. Use the code as a private credential and keep it in a password manager.
 
-At each accepted chunk the full simulation state, including route, position, lane, coins, collected-coin flags and camp status, is persisted. On a second device, `POST /account/resume` returns the latest unfinished run belonging to the signed-in player. The client rebuilds the engine from that checkpoint. A camp resumes with the dawn sequence, whereas a normal save resumes in the paused state. The browser can lose a few seconds of gameplay if it is closed before a batch is confirmed. When a connection fails for an extended period, the game can continue locally in practice mode and the last verified cloud save remains available.
+At each accepted chunk the full simulation state, including route, position, lane, coins, collected-coin flags and camp status, is persisted. On a second device, `POST /account/resume` returns the latest unfinished run belonging to the signed-in player. The client rebuilds the engine from that checkpoint. A camp resumes with the dawn sequence, whereas a normal save resumes in the paused state. The browser can lose a few seconds of gameplay if it is closed before a batch is confirmed. A finished run queues its remaining inputs in session storage so that a refresh can retry score publication. When a connection fails for an extended period, the game can continue locally in practice mode and the last verified cloud save remains available.
 
 ### Database model
 
@@ -132,7 +133,7 @@ Guest runs have a null `player_id` and are authorized by a private run ticket. T
 | `POST /runs/start` | Guest or authenticated | Create seeded authoritative run |
 | `POST /runs/advance` | Run owner | Replay a bounded input batch and save authoritative state |
 
-The former client-submitted score API returns HTTP 410; it can no longer insert public leaderboard entries. Existing scores remain visible on the historical board. Invalid requests receive HTTP 400, unauthorized requests 401 or 403, stale or competing writes 409, rate limits 429 and temporarily unavailable dependencies 503.
+The former client-submitted score API returns HTTP 410; it can no longer insert public leaderboard entries. The public leaderboard was reset and now shows a single ranking of verified runs. Invalid requests receive HTTP 400, unauthorized requests 401 or 403, stale or competing writes 409, rate limits 429 and temporarily unavailable dependencies 503.
 
 ## Security and trade-offs
 
@@ -152,7 +153,7 @@ A determined user can write software that plays legal inputs automatically. Serv
 
 ## Deployment and operating cost
 
-GitHub Pages serves the game; Cloudflare Workers serves the API. The D1 database persists independently of the deployed JavaScript. The free tier has 100,000 Worker requests per day, a 10 ms CPU limit per request, 5 million D1 row reads per day and 100,000 row writes per day. The input batch limits keep individual replays short. These quotas are shared by all players, so heavily used services can become temporarily unavailable without purchasing a plan. There is no paid database, server or identity service in the deployment design. See [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) and [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/).
+GitHub Pages serves the game and bundled React leaderboard; Cloudflare Workers serves the API. The D1 database persists independently of the deployed JavaScript. The free tier has 100,000 Worker requests per day, a 10 ms CPU limit per request, 5 million D1 row reads per day and 100,000 row writes per day. The input batch limits keep individual replays short. These quotas are shared by all players, so heavily used services can become temporarily unavailable without purchasing a plan. There is no paid database, server or identity service in the deployment design. See [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) and [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/).
 
 For a release, create a new branch, run `npm test` and the browser smoke test, and open a reviewed pull request. Approved merges trigger GitHub Pages deployment. The SQL schema is additive and idempotent; apply it before deploying the new Worker. Deploy the Worker using the existing free account and verify `/health` and `/scores`. Keep credentials and local Wrangler configuration out of the repository.
 

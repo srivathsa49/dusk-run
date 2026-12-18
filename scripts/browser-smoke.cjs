@@ -80,9 +80,9 @@ async function main() {
     await mobile.locator("#play").tap();
     await mobile.waitForFunction(() => state.mode === "running");
     await mobile.waitForFunction(() => state.mode === "over", {}, { timeout: 20000 });
-    await mobile.waitForFunction(() => document.getElementById("cloud-status").textContent.includes("score published"));
     await mobile.locator("#open-leaderboard").tap();
-    await mobile.waitForFunction(() => document.getElementById("leaderboard-scope").textContent.startsWith("Server-verified"));
+    await mobile.locator("#leaderboard-list li").filter({ hasText: "Browser Hiker" }).waitFor({ state: "visible" });
+    await mobile.waitForFunction(() => document.getElementById("cloud-status").textContent.includes("score published"));
     assert.match(await mobile.locator("#leaderboard-list").textContent(), /Browser Hiker/);
     assert.deepEqual(errors, []);
     console.log("Desktop registration, ranked run, mobile login, cloud resume, verified finish and leaderboard passed.");

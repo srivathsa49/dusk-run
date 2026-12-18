@@ -1,8 +1,17 @@
 "use strict";
 
 const ACCOUNT_KEY = "dusk-run-account-v1";
+const FINISHED_QUEUE_KEY = "dusk-run-finished-queue-v1";
 let playerAccount = null;
 try { playerAccount = JSON.parse(sessionStorage.getItem(ACCOUNT_KEY)); } catch { /* Guest mode. */ }
+let finishedQueue = {};
+try { finishedQueue = JSON.parse(sessionStorage.getItem(FINISHED_QUEUE_KEY)) || {}; } catch { /* Empty queue. */ }
+
+function pendingFinishedScores() { return Object.keys(finishedQueue).length > 0; }
+
+function storeFinishedQueue() {
+  try { sessionStorage.setItem(FINISHED_QUEUE_KEY, JSON.stringify(finishedQueue)); } catch { /* Keep retrying in memory. */ }
+}
 
 function saveAccount(account) {
   playerAccount = account;
@@ -47,6 +56,25 @@ class VerifiedRun {
     const label = document.getElementById("cloud-status");
     if (label) label.textContent = message;
   }
+  saveFinished() {
+    if (!this.finished) return;
+    finishedQueue[this.id] = { id: this.id, ticket: this.ticket, token: this.token, tick: this.tick, pending: this.pending, chunk: this.chunk };
+    storeFinishedQueue();
+  }
+  removeFinished() {
+    delete finishedQueue[this.id];
+    storeFinishedQueue();
+  }
+  finish() {
+    if (this.failed) {
+      this.status("Run saved on this device · server verification unavailable");
+      return;
+    }
+    this.finished = true;
+    this.status("Finishing run · saving verified score…");
+    this.saveFinished();
+    return this.flush();
+  }
   push(mask) {
     if (this.failed) return;
     this.pending.push(mask);
@@ -69,19 +97,40 @@ class VerifiedRun {
         this.tick = result.tick;
         this.pending.splice(0, inputs.length);
         this.chunk = null;
-        this.status(result.status === "over" ? "Verified · score published" : `Verified cloud save · ${result.distance} m`);
+        if (result.status === "over") {
+          this.removeFinished();
+          this.status("Verified · score published");
+          window.dispatchEvent(new Event("dusk-score-published"));
+        } else {
+          this.saveFinished();
+          this.status(this.finished ? "Finishing run · saving verified score…" : `Verified cloud save · ${result.distance} m`);
+        }
       }
     })().catch(error => {
       if (this.failed) return;
       if (error.status && error.status < 500 && error.status !== 429) {
         this.failed = true;
-        this.status("Verification stopped · resume your latest cloud save");
+        this.removeFinished();
+        this.status("Verification stopped · run remains on this device");
+        window.dispatchEvent(new Event("dusk-score-published"));
       } else {
         this.status("Waiting to reconnect · cloud save pending");
         this.retry = setTimeout(() => { this.retry = null; this.flush(false); }, 4000);
       }
     }).finally(() => { this.active = null; });
     return this.active;
+  }
+}
+
+function resumeFinishedScores() {
+  for (const saved of Object.values(finishedQueue)) {
+    if (!saved || !Array.isArray(saved.pending) || !saved.pending.length || saved.pending.length > 3600) continue;
+    const run = new VerifiedRun(saved);
+    run.token = saved.token || null;
+    run.pending = saved.pending;
+    run.chunk = saved.chunk || null;
+    run.finished = true;
+    run.flush();
   }
 }
 

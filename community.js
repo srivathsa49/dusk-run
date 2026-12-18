@@ -1,13 +1,7 @@
 "use strict";
 
-const SCORE_KEY = "dusk-run-runs-v2";
-const LEGACY_SCORE_KEY = "dusk-run-leaderboard";
-const SCORE_PAGE_SIZE = 15;
+const SCORE_KEY = "dusk-run-runs-v3";
 let savedInMemory = [];
-let scorePage = 0;
-let legacyHistory = false;
-let deviceHistory = false;
-let scoreRequest = 0;
 
 function readRows(key) {
   try {
@@ -52,15 +46,7 @@ function localScores() {
     }
     return [...all.values()];
   }
-  if (savedInMemory.length) return [...savedInMemory];
-  const legacy = readRows(LEGACY_SCORE_KEY);
-  if (!legacy?.length) return [];
-  const migrated = legacy.map(row => ({
-    id: runId(), name: row.name.toLowerCase() === "guest" ? randomTrailName() : cleanTrailName(row.name) || randomTrailName(),
-    distance: row.distance, coins: row.coins, ended: Date.now(), synced: false
-  }));
-  persistScores(migrated);
-  return migrated;
+  return [...savedInMemory];
 }
 
 function rankScores(rows) {
@@ -100,53 +86,8 @@ function drawShareCode(target, url) {
   }
 }
 
-function renderScores(rows, offset, total) {
-  const list = document.getElementById("leaderboard-list");
-  list.start = offset + 1;
-  list.replaceChildren(...rows.map(score => {
-    const row = document.createElement("li");
-    const name = document.createElement("span");
-    const value = document.createElement("strong");
-    name.textContent = score.name;
-    value.textContent = `${score.distance} m · ${score.coins} coins`;
-    row.append(name, value);
-    return row;
-  }));
-  document.getElementById("leaderboard-empty").hidden = rows.length > 0;
-  document.getElementById("scores-previous").disabled = offset === 0;
-  document.getElementById("scores-next").disabled = offset + SCORE_PAGE_SIZE >= total;
-  document.getElementById("scores-page").textContent = rows.length ? `${offset + 1}–${offset + rows.length} of ${total}` : "";
-}
-
-async function showScores() {
-  const scope = document.getElementById("leaderboard-scope");
-  const status = document.getElementById("leaderboard-status");
-  const request = ++scoreRequest;
-  const page = scorePage;
-  const offset = page * SCORE_PAGE_SIZE;
-  status.textContent = "";
-  scope.textContent = "All finished runs on this browser.";
-  const rows = rankScores(localScores());
-  renderScores(rows.slice(offset, offset + SCORE_PAGE_SIZE), offset, rows.length);
-  if (!DUSK_CONFIG.leaderboardApi || deviceHistory) return;
-  try {
-    const url = new URL(DUSK_CONFIG.leaderboardApi);
-    url.searchParams.set("offset", offset);
-    if (legacyHistory) url.searchParams.set("legacy", "1");
-    const result = await fetch(url, { signal: AbortSignal.timeout(5000) });
-    if (!result.ok) throw new Error("Leaderboard request failed");
-    const { runs, total } = await result.json();
-    if (scoreRequest !== request || !Array.isArray(runs) || !Number.isInteger(total)) return;
-    renderScores(runs, offset, total);
-    scope.textContent = legacyHistory ? "Historical community scores (before server verification)." : "Server-verified finished runs from the Dusk Run community.";
-  } catch {
-    if (scoreRequest === request) status.textContent = "Community scores are unavailable. Showing this browser’s scores.";
-  }
-}
-
 function initCommunity(onOpen) {
   const share = document.getElementById("share-dialog");
-  const board = document.getElementById("leaderboard-dialog");
   const url = gameShareUrl();
   const link = document.getElementById("share-link");
   const qr = document.getElementById("share-qr");
@@ -155,26 +96,10 @@ function initCommunity(onOpen) {
   link.textContent = url;
   drawShareCode(qr, url);
   document.getElementById("open-share").onclick = () => { onOpen(); shareStatus.textContent = ""; share.showModal(); };
-  const scopeToggle = document.getElementById("score-scope-toggle");
-  scopeToggle.hidden = !DUSK_CONFIG.leaderboardApi;
-  scopeToggle.onclick = () => {
-    if (!deviceHistory && !legacyHistory) { legacyHistory = true; scopeToggle.textContent = "My device"; }
-    else if (legacyHistory) { legacyHistory = false; deviceHistory = true; scopeToggle.textContent = "Verified board"; }
-    else { deviceHistory = false; scopeToggle.textContent = "Historical scores"; }
-    scorePage = 0;
-    showScores();
-  };
   document.getElementById("open-leaderboard").onclick = () => {
     onOpen();
-    deviceHistory = false;
-    legacyHistory = false;
-    scopeToggle.textContent = "Historical scores";
-    scorePage = 0;
-    board.showModal();
-    showScores();
+    window.DuskLeaderboard.open();
   };
-  document.getElementById("scores-previous").onclick = () => { if (scorePage > 0) scorePage -= 1; showScores(); };
-  document.getElementById("scores-next").onclick = () => { scorePage += 1; showScores(); };
   document.getElementById("copy-link").onclick = async () => {
     try {
       await navigator.clipboard.writeText(url);
