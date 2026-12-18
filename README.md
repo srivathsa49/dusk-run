@@ -38,7 +38,7 @@ git commit -m "Describe the change"
 git push -u origin codex/my-change
 ```
 
-Open a pull request into `main` on GitHub. Review and merge it to publish the update. The Pages workflow deploys after pushes to `main`. For a fork, select **Settings → Pages → GitHub Actions** as the source and update the fallback share URL in `config.js`. The share panel uses the live site’s own URL on HTTPS.
+Open a pull request into `main` on GitHub. The repository owner, @srivathsa49, controls updates to existing branches and authorizes merges to `main` through pull requests. Direct pushes to `main`, force pushes and branch deletions are restricted. Outside contributors can work in their own forks and submit pull requests. If a contributor needs to update an existing upstream branch, the owner must explicitly grant an appropriate exception. The pull request workflow runs the tests with read-only access. The Pages workflow publishes approved changes to `main`. For a fork, select **Settings → Pages → GitHub Actions** as the source and update the fallback share URL in `config.js`. The share panel uses the live site's own URL on HTTPS.
 
 [GitHub Pages source settings](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) · [GitHub CLI authentication](https://docs.github.com/en/github-cli/github-cli/authenticating-with-github-cli)
 
@@ -52,6 +52,12 @@ The public game uses a shared leaderboard on Cloudflare Workers Free and D1. Bro
 4. Set `leaderboardApi` in `config.js` to your Worker’s HTTPS URL followed by `/scores`, then push to `main`.
 
 With a live Worker URL configured, the public board shows each ranked run’s nickname, distance, and coins. A run needs a server-issued ticket at its start. The Worker accepts a ticket once, rejects scores that exceed the game’s allowed pace, and rate-limits submissions. These checks reduce abuse. The game still reports scores from the browser. Older, offline, and practice runs remain available under **My device**.
+
+### Backend API and security
+
+The browser communicates with a JavaScript backend running on Cloudflare Workers over HTTPS. The Worker validates requests and stores accepted runs in a D1 SQL database through parameterized queries. The API supports `GET /scores` for paginated public results, `POST /scores/start` for a run ticket, `POST /scores` for submissions, and `GET /health` for service availability. Read and write requests have separate per-client rate limits. Invalid requests and database failures return controlled JSON responses. No database credentials or private secrets are included in the game files. The leaderboard is anonymous, and its public results contain nicknames, distances and coins.
+
+Score integrity is based on server-issued tickets, elapsed time, coin limits and replay prevention. A modified game client can still submit plausible fabricated scores. Stronger enforcement would require server-side game simulation and authenticated player sessions. Both the public site and the backend use free hosting tiers with usage limits.
 
 [Cloudflare D1 setup](https://developers.cloudflare.com/d1/get-started/)
 
