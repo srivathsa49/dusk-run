@@ -235,6 +235,16 @@ test("shared leaderboard pages all runs and retries keep one copy", async () => 
     }), env)).json()).ticket;
     assert.deepEqual((await (await worker.fetch(submit([{...runs[0], ticket: tooRecent, distance: 600}]), env)).json()).accepted, []);
     assert.equal((await worker.fetch(submit(), { ...env, REQUEST_LIMIT: { limit: async () => ({ success: false }) } })).status, 429);
+    assert.equal((await worker.fetch(new Request(endpoint), { ...env, REQUEST_LIMIT: { limit: async () => ({ success: false }) } })).status, 429);
+    assert.equal((await worker.fetch(new Request(endpoint, { method: "OPTIONS", headers: { Origin: "https://example.com" } }), env)).status, 403);
+    const preflight = await worker.fetch(new Request(endpoint, { method: "OPTIONS", headers: { Origin: env.GAME_ORIGIN } }), env);
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get("Access-Control-Allow-Origin"), env.GAME_ORIGIN);
+    const unavailable = await worker.fetch(new Request(endpoint), { ...env, DB: { batch: async () => { throw new Error("private database error"); }, prepare: env.DB.prepare } });
+    assert.equal(unavailable.status, 503);
+    assert.deepEqual(await unavailable.json(), { error: "Service temporarily unavailable" });
+    const health = await worker.fetch(new Request("https://leaderboard.example/health"), env);
+    assert.deepEqual(await health.json(), { status: "ok", version: 1 });
     const first = await (await worker.fetch(new Request(endpoint), env)).json();
     const second = await (await worker.fetch(new Request(endpoint + "?offset=15"), env)).json();
     assert.equal(first.total, 17);
